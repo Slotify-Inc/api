@@ -15,3 +15,5 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export type UserRow = typeof usersTable.$inferSelect;
