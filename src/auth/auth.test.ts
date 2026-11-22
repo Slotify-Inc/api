@@ -4,6 +4,15 @@ import { authenticateToken } from "#src/auth/application/use-cases/authenticate-
 import { loginUser } from "#src/auth/application/use-cases/login-user.use-case.ts";
 import { AccessToken } from "#src/auth/domain/auth.entity.ts";
 import { UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
+import {
+  AdminAuthenticationLive,
+  AuthenticationLive,
+} from "#src/auth/infrastructure/http/authentication.handler.ts";
+import {
+  AdminAuth,
+  Auth,
+  CurrentUser,
+} from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { authenticateUser } from "#src/auth/application/use-cases/authenticate-user.use-case.ts";
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
@@ -17,6 +26,7 @@ import {
 } from "#src/users/domain/user.entity.ts";
 import { EmailTakenError } from "#src/users/domain/user.errors.ts";
 import { describe, expect, it } from "@effect/vitest";
+import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 import { DateTime, Effect, Layer, Option, Redacted } from "effect";
 
 // Faux hacheur : rapide et lisible. On teste la logique des cas d'usage, pas Argon2.
@@ -137,5 +147,34 @@ describe("auth use cases", () => {
       );
       expect([login._tag, garbage._tag, ghost._tag]).toEqual(Array(3).fill("UnauthorizedError"));
     }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("authentication middlewares", () => {
+  // provideMerge : même instance du repository pour registerUser et les middlewares.
+  const MiddlewareLayer = Layer.mergeAll(AuthenticationLive, AdminAuthenticationLive).pipe(
+    Layer.provideMerge(TestLayer),
+  );
+  const handler = Effect.map(Effect.service(CurrentUser), (user) => user.email);
+  // Appel direct du middleware, sans serveur HTTP : les types de requête sont donc forcés.
+  const options = (token: string) => ({
+    credential: Redacted.make(token),
+    endpoint: HttpApiEndpoint.get("test", "/test") as never,
+    group: HttpApiGroup.make("test") as never,
+  });
+  const run = (effect: unknown) => effect as Effect.Effect<string, { readonly _tag: string }>;
+
+  it.effect("Auth lets any user through, AdminAuth only admins", () =>
+    Effect.gen(function* () {
+      const { token } = yield* registerUser(alice, password);
+      const auth = yield* Effect.service(Auth);
+      const adminAuth = yield* Effect.service(AdminAuth);
+      const authenticated = yield* run(auth.bearer(handler as never, options(token.accessToken)));
+      const adminOnly = yield* Effect.flip(
+        run(adminAuth.bearer(handler as never, options(token.accessToken))),
+      );
+      expect(authenticated).toBe(alice.email);
+      expect(adminOnly._tag).toBe("ForbiddenError");
+    }).pipe(Effect.provide(MiddlewareLayer)),
   );
 });

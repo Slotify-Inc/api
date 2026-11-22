@@ -17,14 +17,14 @@ const toAuthDto = ({ user, token }: { user: User; token: AccessToken }) =>
 export const AuthHandlersLive = HttpApiBuilder.group(Api, "auth", (handlers) =>
   Effect.gen(function* () {
     const ports = yield* Effect.context<UserRepository | PasswordHasher | TokenService>();
+    const run = Effect.provideContext(ports);
     return handlers.handleAll({
-      register: ({ payload: { password, ...data } }) =>
-        registerUser(data, password).pipe(Effect.map(toAuthDto), Effect.provideContext(ports)),
-      login: ({ payload }) =>
-        loginUser(payload.email, payload.password).pipe(
-          Effect.map(toAuthDto),
-          Effect.provideContext(ports),
-        ),
+      register: Effect.fn("auth.register")(function* ({ payload: { password, ...data } }) {
+        return toAuthDto(yield* run(registerUser(data, password)));
+      }),
+      login: Effect.fn("auth.login")(function* ({ payload }) {
+        return toAuthDto(yield* run(loginUser(payload.email, payload.password)));
+      }),
     });
   }),
 );

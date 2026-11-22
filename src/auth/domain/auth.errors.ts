@@ -5,3 +5,9 @@ export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
   { message: Schema.String },
   { httpApiStatus: 401 },
 ) {}
+
+export class ForbiddenError extends Schema.TaggedError<ForbiddenError>()(
+  "ForbiddenError",
+  { message: Schema.String },
+  { httpApiStatus: 403 },
+) {}

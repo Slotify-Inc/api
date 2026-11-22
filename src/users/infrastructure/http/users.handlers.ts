@@ -12,7 +12,10 @@ export const UsersHandlersLive = HttpApiBuilder.group(Api, "users", (handlers) =
   Effect.gen(function* () {
     const _ports = yield* Effect.context<UserRepository>();
     return handlers.handleAll({
-      me: () => Effect.service(CurrentUser).pipe(Effect.map(toGetUserDto)),
+      me: Effect.fn("users.me")(function* () {
+        const user = yield* CurrentUser;
+        return toGetUserDto(user);
+      }),
     });
   }),
 );
