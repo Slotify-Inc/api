@@ -7,11 +7,14 @@ import { UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
 import {
   AdminAuthenticationLive,
   AuthenticationLive,
+  OptionalAuthenticationLive,
 } from "#src/auth/infrastructure/http/authentication.handler.ts";
 import {
   AdminAuth,
   Auth,
   CurrentUser,
+  MaybeCurrentUser,
+  OptionalAuth,
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { authenticateUser } from "#src/auth/application/use-cases/authenticate-user.use-case.ts";
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
@@ -152,9 +155,11 @@ describe("auth use cases", () => {
 
 describe("authentication middlewares", () => {
   // provideMerge : même instance du repository pour registerUser et les middlewares.
-  const MiddlewareLayer = Layer.mergeAll(AuthenticationLive, AdminAuthenticationLive).pipe(
-    Layer.provideMerge(TestLayer),
-  );
+  const MiddlewareLayer = Layer.mergeAll(
+    AuthenticationLive,
+    AdminAuthenticationLive,
+    OptionalAuthenticationLive,
+  ).pipe(Layer.provideMerge(TestLayer));
   const handler = Effect.map(Effect.service(CurrentUser), (user) => user.email);
   // Appel direct du middleware, sans serveur HTTP : les types de requête sont donc forcés.
   const options = (token: string) => ({
@@ -175,6 +180,24 @@ describe("authentication middlewares", () => {
       );
       expect(authenticated).toBe(alice.email);
       expect(adminOnly._tag).toBe("ForbiddenError");
+    }).pipe(Effect.provide(MiddlewareLayer)),
+  );
+
+  it.effect("OptionalAuth: none without token, the user with a token, 401 with a bad token", () =>
+    Effect.gen(function* () {
+      const { token } = yield* registerUser(alice, password);
+      const optionalAuth = yield* Effect.service(OptionalAuth);
+      const maybeEmail = Effect.map(Effect.service(MaybeCurrentUser), (user) =>
+        Option.getOrNull(Option.map(user, (u) => u.email)),
+      );
+      const call = (credential: string) =>
+        run(optionalAuth.bearer(maybeEmail as never, options(credential))) as Effect.Effect<
+          string | null,
+          { readonly _tag: string }
+        >;
+      expect(yield* call("")).toBeNull();
+      expect(yield* call(token.accessToken)).toBe(alice.email);
+      expect((yield* Effect.flip(call("garbage")))._tag).toBe("UnauthorizedError");
     }).pipe(Effect.provide(MiddlewareLayer)),
   );
 });

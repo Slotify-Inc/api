@@ -1,10 +1,15 @@
 import { AuthApi } from "#src/auth/infrastructure/http/auth.api.ts";
-import { AdminAuth, Auth } from "#src/auth/infrastructure/http/authentication.middleware.ts";
+import {
+  AdminAuth,
+  Auth,
+  OptionalAuth,
+} from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { UsersApi } from "#src/users/infrastructure/http/users.api.ts";
 import { HttpApi, HttpApiMiddleware, OpenApi } from "effect/http-api";
 
 // Badge Scalar (x-badges) affiché à côté de chaque route protégée, déduit de ses middlewares.
 const securityBadges = new Map<unknown, { name: string; color: string }>([
+  [OptionalAuth, { name: "Optional auth", color: "var(--scalar-color-3)" }],
   [Auth, { name: "Auth", color: "var(--scalar-color-blue)" }],
   [AdminAuth, { name: "Admin", color: "var(--scalar-color-red)" }],
 ]);
@@ -16,20 +21,28 @@ export class Api extends HttpApi.make("api")
   .prefix("/api/v1")
   .annotate(OpenApi.Transform, (spec) => {
     const badgeByOperationId = new Map<string, { name: string; color: string }>();
+    const optionalAuthOperationIds = new Set<string>();
     for (const group of Object.values(Api.groups)) {
       for (const endpoint of Object.values(group.endpoints)) {
         for (const middleware of endpoint.middlewares) {
+          const operationId = `${group.identifier}.${endpoint.identifier}`;
           const badge = securityBadges.get(middleware);
-          if (badge) badgeByOperationId.set(`${group.identifier}.${endpoint.identifier}`, badge);
+          if (badge) badgeByOperationId.set(operationId, badge);
+          if (middleware === OptionalAuth) optionalAuthOperationIds.add(operationId);
         }
       }
     }
     for (const operations of Object.values(spec.paths)) {
       for (const operation of Object.values(
-        operations as Record<string, { operationId?: string }>,
+        operations as Record<string, { operationId?: string; security?: Array<object> }>,
       )) {
-        const badge = badgeByOperationId.get(operation.operationId ?? "");
+        const operationId = operation.operationId ?? "";
+        const badge = badgeByOperationId.get(operationId);
         if (badge) Object.assign(operation, { "x-badges": [{ ...badge, position: "after" }] });
+        // {} = aucune sécurité requise : en OpenAPI, c'est ce qui rend le token facultatif.
+        if (optionalAuthOperationIds.has(operationId)) {
+          operation.security = [{}, ...(operation.security ?? [])];
+        }
       }
     }
     return spec;

@@ -5,9 +5,11 @@ import {
   AdminAuth,
   Auth,
   CurrentUser,
+  MaybeCurrentUser,
+  OptionalAuth,
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import type { UserRepository } from "#src/users/application/ports/user.repository.ts";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option, Redacted } from "effect";
 
 // Un middleware ne peut rien réclamer par requête : on capture les ports une fois, à la construction.
 const capturePorts = Effect.context<UserRepository | TokenService>();
@@ -36,6 +38,23 @@ export const AdminAuthenticationLive = Layer.effect(
           return yield* new ForbiddenError({ message: "Insufficient role" });
         }
         return yield* Effect.provideService(httpEffect, CurrentUser, user);
+      }),
+    });
+  }),
+);
+
+export const OptionalAuthenticationLive = Layer.effect(
+  OptionalAuth,
+  Effect.gen(function* () {
+    const ports = yield* capturePorts;
+    return OptionalAuth.of({
+      bearer: Effect.fn("OptionalAuth.bearer")(function* (httpEffect, { credential }) {
+        // Sans en-tête Authorization, Effect passe un credential vide.
+        const user =
+          Redacted.value(credential) === ""
+            ? Option.none()
+            : Option.some(yield* authenticateToken(credential).pipe(Effect.provideContext(ports)));
+        return yield* Effect.provideService(httpEffect, MaybeCurrentUser, user);
       }),
     });
   }),

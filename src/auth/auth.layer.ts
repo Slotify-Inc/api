@@ -2,6 +2,7 @@ import { AuthHandlersLive } from "#src/auth/infrastructure/http/auth.handlers.ts
 import {
   AdminAuthenticationLive,
   AuthenticationLive,
+  OptionalAuthenticationLive,
 } from "#src/auth/infrastructure/http/authentication.handler.ts";
 import { JoseTokenServiceLive } from "#src/auth/infrastructure/security/jose-token.service.ts";
 import { Argon2PasswordHasherLive } from "#src/auth/infrastructure/security/argon2-password.hasher.ts";
@@ -16,6 +17,8 @@ const AuthPortsLive = Layer.mergeAll(
 
 export const AuthLive = AuthHandlersLive.pipe(Layer.provide(AuthPortsLive));
 
-export const AuthMiddlewareLive = Layer.mergeAll(AuthenticationLive, AdminAuthenticationLive).pipe(
-  Layer.provide(AuthPortsLive),
-);
+export const AuthMiddlewareLive = Layer.mergeAll(
+  AuthenticationLive,
+  AdminAuthenticationLive,
+  OptionalAuthenticationLive,
+).pipe(Layer.provide(AuthPortsLive));
