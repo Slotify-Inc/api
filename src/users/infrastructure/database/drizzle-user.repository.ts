@@ -49,7 +49,6 @@ export const DrizzleUserRepositoryLive = Layer.effect(
         })
         .returning()
         .pipe(
-          // Seul le doublon d'email est une erreur métier ; le reste reste un défaut (500).
           Effect.catchTag("EffectDrizzleQueryError", (error) =>
             isUniqueViolation(error, USERS_EMAIL_UNIQUE_CONSTRAINT)
               ? Effect.fail(new EmailTakenError({ message: "Email is already taken" }))

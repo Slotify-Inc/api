@@ -1,0 +1,13 @@
+[tools]
+node = "24.22.3"
+
+[tasks.compose-up]
+run = "docker compose up -d --wait"
+
+[tasks.compose-down]
+run = "docker compose down"
+
+[tasks.dev]
+depends = ["compose-up"]
+depends_post = ["compose-down"]
+run = "pnpm run dev"
