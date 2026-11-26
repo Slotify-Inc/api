@@ -27,6 +27,11 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Database;
 
+    const findAll = Effect.fn("BusinessRepository.findAll")(function* () {
+      const rows = yield* db.select().from(businessesTable).pipe(Effect.orDie);
+      return rows.map(toBusiness);
+    });
+
     const create = Effect.fn("BusinessRepository.create")(function* (data: CreateBusiness) {
       const rows = yield* db
         .insert(businessesTable)
@@ -49,6 +54,6 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       return toBusiness(row);
     });
 
-    return BusinessRepository.of({ create });
+    return BusinessRepository.of({ create, findAll });
   }),
 );

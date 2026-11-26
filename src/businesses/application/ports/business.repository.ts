@@ -5,6 +5,7 @@ import { Context, Effect } from "effect";
 export class BusinessRepository extends Context.Service<
   BusinessRepository,
   {
+    readonly findAll: () => Effect.Effect<Business[]>;
     readonly create: (data: CreateBusiness) => Effect.Effect<Business, BusinessNameTakenError>;
   }
 >()("BusinessRepository") {}
