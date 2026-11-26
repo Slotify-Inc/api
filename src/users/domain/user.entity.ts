@@ -32,7 +32,7 @@ export class User extends Schema.Class<User>("User")({
 
 export type CreateUser = Omit<User, "id" | "role" | "createdAt">;
 
-export const Password = Schema.String.check(Schema.isMinCodePoints(12), Schema.isMaxLength(128));
+export const Password = Schema.String.check(Schema.isMinCodePoints(8), Schema.isMaxLength(128));
 
 export interface UserCredentials {
   readonly user: User;

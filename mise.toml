@@ -11,3 +11,6 @@ run = "docker compose down"
 depends = ["compose-up"]
 depends_post = ["compose-down"]
 run = "pnpm run dev"
+
+[tasks.studio]
+run = "pnpm run db:studio"

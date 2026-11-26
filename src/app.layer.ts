@@ -8,16 +8,20 @@ import { HttpRouter } from "effect/http";
 import { HttpApiBuilder, HttpApiMiddleware, HttpApiScalar } from "effect/http-api";
 import { createServer } from "node:http";
 import { UsersLive } from "#src/users/users.layer.ts";
+import { BusinessesLive } from "#src/businesses/businesses.layer.ts";
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/docs/openapi.json" }).pipe(
-  Layer.provide([AuthLive, UsersLive]),
+  Layer.provide([AuthLive, UsersLive, BusinessesLive]),
   Layer.provide([
     AuthMiddlewareLive,
     HttpApiMiddleware.layerProblemDetails({ includeDetails: true }),
   ]),
 );
 
-const DocsRoutes = HttpApiScalar.layer(Api, { path: "/api/docs" });
+const DocsRoutes = HttpApiScalar.layer(Api, {
+  path: "/api/docs",
+  scalar: { authentication: { preferredSecurityScheme: "bearer" }, theme: "purple" },
+});
 
 const HttpServerLive = Layer.unwrap(
   Effect.gen(function* () {
