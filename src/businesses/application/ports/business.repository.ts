@@ -1,5 +1,12 @@
-import type { Business, CreateBusiness } from "#src/businesses/domain/business.entity.ts";
-import type { BusinessNameTakenError } from "#src/businesses/domain/business.errors.ts";
+import type {
+  Business,
+  BusinessId,
+  CreateBusiness,
+} from "#src/businesses/domain/business.entity.ts";
+import type {
+  BusinessNameTakenError,
+  BusinessNotFoundError,
+} from "#src/businesses/domain/business.errors.ts";
 import { Context, Effect } from "effect";
 
 export class BusinessRepository extends Context.Service<
@@ -7,5 +14,9 @@ export class BusinessRepository extends Context.Service<
   {
     readonly findAll: () => Effect.Effect<Business[]>;
     readonly create: (data: CreateBusiness) => Effect.Effect<Business, BusinessNameTakenError>;
+    readonly update: (
+      id: BusinessId,
+      data: Partial<CreateBusiness>,
+    ) => Effect.Effect<Business, BusinessNameTakenError | BusinessNotFoundError>;
   }
 >()("BusinessRepository") {}

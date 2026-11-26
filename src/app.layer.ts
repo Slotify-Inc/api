@@ -20,7 +20,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/docs/openapi.js
 
 const DocsRoutes = HttpApiScalar.layer(Api, {
   path: "/api/docs",
-  scalar: { authentication: { preferredSecurityScheme: "bearer" }, theme: "purple" },
+  scalar: { authentication: { preferredSecurityScheme: "bearer" }, theme: "laserwave" },
 });
 
 const HttpServerLive = Layer.unwrap(

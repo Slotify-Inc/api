@@ -5,3 +5,9 @@ export class BusinessNameTakenError extends Schema.TaggedError<BusinessNameTaken
   { message: Schema.String },
   { httpApiStatus: 409 },
 ) {}
+
+export class BusinessNotFoundError extends Schema.TaggedError<BusinessNotFoundError>()(
+  "BusinessNotFoundError",
+  { message: Schema.String },
+  { httpApiStatus: 404 },
+) {}

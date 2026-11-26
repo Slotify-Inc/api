@@ -8,6 +8,7 @@ export class Business extends Schema.Class<Business>("Business")({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
   description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
   createdAt: Schema.DateTimeUtc,
+  updatedAt: Schema.DateTimeUtc,
 }) {}
 
-export type CreateBusiness = Omit<Business, "id" | "createdAt">;
+export type CreateBusiness = Omit<Business, "id" | "createdAt" | "updatedAt">;

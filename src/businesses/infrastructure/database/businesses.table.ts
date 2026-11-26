@@ -7,6 +7,10 @@ export const businessesTable = pgTable("businesses", {
   name: text().notNull().unique(BUSINESSES_NAME_UNIQUE_CONSTRAINT),
   description: text().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
 });
 
 export type BusinessRow = typeof businessesTable.$inferSelect;

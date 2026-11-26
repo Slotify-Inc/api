@@ -6,12 +6,16 @@ import {
   BusinessId,
   type CreateBusiness,
 } from "#src/businesses/domain/business.entity.ts";
-import { BusinessNameTakenError } from "#src/businesses/domain/business.errors.ts";
+import {
+  BusinessNameTakenError,
+  BusinessNotFoundError,
+} from "#src/businesses/domain/business.errors.ts";
 import {
   BUSINESSES_NAME_UNIQUE_CONSTRAINT,
   businessesTable,
   type BusinessRow,
 } from "#src/businesses/infrastructure/database/businesses.table.ts";
+import { eq } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
 
 const toBusiness = (row: BusinessRow): Business =>
@@ -20,6 +24,7 @@ const toBusiness = (row: BusinessRow): Business =>
     name: row.name,
     description: row.description,
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
+    updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
 
 export const DrizzleBusinessRepositoryLive = Layer.effect(
@@ -54,6 +59,31 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       return toBusiness(row);
     });
 
-    return BusinessRepository.of({ create, findAll });
+    const update = Effect.fn("BusinessRepository.update")(function* (
+      id: BusinessId,
+      data: Partial<CreateBusiness>,
+    ) {
+      const rows = yield* db
+        .update(businessesTable)
+        .set(data)
+        .where(eq(businessesTable.id, id))
+        .returning()
+        .pipe(
+          Effect.catchTag("EffectDrizzleQueryError", (error) =>
+            isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT)
+              ? Effect.fail(
+                  new BusinessNameTakenError({ message: "Business name is already taken" }),
+                )
+              : Effect.die(error),
+          ),
+        );
+      const row = rows[0];
+      if (row === undefined)
+        return yield* Effect.fail(new BusinessNotFoundError({ message: "Business not found" }));
+      if (row === undefined) return yield* Effect.die("UPDATE ... RETURNING returned no rows");
+      return toBusiness(row);
+    });
+
+    return BusinessRepository.of({ create, findAll, update });
   }),
 );
