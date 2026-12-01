@@ -35,5 +35,11 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Update a business"),
+    HttpApiEndpoint.delete("delete", "/:id", {
+      params: { id: BusinessId },
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Delete a business"),
   )
   .prefix("/businesses") {}

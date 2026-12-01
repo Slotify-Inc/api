@@ -95,6 +95,16 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       return toBusiness(row);
     });
 
-    return BusinessRepository.of({ create, findAll, findById, update });
+    const remove = Effect.fn("BusinessRepository.delete")(function* (id: BusinessId) {
+      const rows = yield* db
+        .delete(businessesTable)
+        .where(eq(businessesTable.id, id))
+        .returning({ id: businessesTable.id })
+        .pipe(Effect.orDie);
+      if (rows.length === 0)
+        return yield* new BusinessNotFoundError({ message: "Business not found" });
+    });
+
+    return BusinessRepository.of({ create, delete: remove, findAll, findById, update });
   }),
 );

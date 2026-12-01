@@ -19,5 +19,6 @@ export class BusinessRepository extends Context.Service<
       id: BusinessId,
       data: Partial<CreateBusiness>,
     ) => Effect.Effect<Business, BusinessNameTakenError | BusinessNotFoundError>;
+    readonly delete: (id: BusinessId) => Effect.Effect<void, BusinessNotFoundError>;
   }
 >()("businesses/BusinessRepository") {}
