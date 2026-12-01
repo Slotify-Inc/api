@@ -1,6 +1,7 @@
 import { Api } from "#src/_shared/http/api.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import { createBusiness } from "#src/businesses/application/use-cases/create-business.use-case.ts";
+import { getBusiness } from "#src/businesses/application/use-cases/get-business.use-case.ts";
 import { getAllBusinesses } from "#src/businesses/application/use-cases/get-all-businesses.use-case.ts";
 import { updateBusiness } from "#src/businesses/application/use-cases/update-business.use-case.ts";
 import type { Business } from "#src/businesses/domain/business.entity.ts";
@@ -19,6 +20,10 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
       findAll: Effect.fn("businesses.findAll")(function* () {
         const businesses = yield* run(getAllBusinesses());
         return businesses.map(toGetBusinessDto);
+      }),
+
+      findById: Effect.fn("businesses.findById")(function* ({ params: { id } }) {
+        return toGetBusinessDto(yield* run(getBusiness(id)));
       }),
 
       create: Effect.fn("businesses.create")(function* ({ payload }) {

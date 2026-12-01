@@ -37,6 +37,18 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       return rows.map(toBusiness);
     });
 
+    const findById = Effect.fn("BusinessRepository.findById")(function* (id: BusinessId) {
+      const rows = yield* db
+        .select()
+        .from(businessesTable)
+        .where(eq(businessesTable.id, id))
+        .pipe(Effect.orDie);
+      const row = rows[0];
+      if (row === undefined)
+        return yield* new BusinessNotFoundError({ message: "Business not found" });
+      return toBusiness(row);
+    });
+
     const create = Effect.fn("BusinessRepository.create")(function* (data: CreateBusiness) {
       const rows = yield* db
         .insert(businessesTable)
@@ -83,6 +95,6 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       return toBusiness(row);
     });
 
-    return BusinessRepository.of({ create, findAll, update });
+    return BusinessRepository.of({ create, findAll, findById, update });
   }),
 );

@@ -13,6 +13,7 @@ export class BusinessRepository extends Context.Service<
   BusinessRepository,
   {
     readonly findAll: () => Effect.Effect<Business[]>;
+    readonly findById: (id: BusinessId) => Effect.Effect<Business, BusinessNotFoundError>;
     readonly create: (data: CreateBusiness) => Effect.Effect<Business, BusinessNameTakenError>;
     readonly update: (
       id: BusinessId,

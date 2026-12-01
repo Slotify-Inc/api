@@ -15,6 +15,11 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
     HttpApiEndpoint.get("findAll", "/", {
       success: Schema.Array(GetBusinessDto),
     }).annotate(OpenApi.Summary, "Get all businesses"),
+    HttpApiEndpoint.get("findById", "/:id", {
+      params: { id: BusinessId },
+      success: GetBusinessDto,
+      error: BusinessNotFoundError,
+    }).annotate(OpenApi.Summary, "Get a business by id"),
     HttpApiEndpoint.post("create", "/", {
       payload: CreateBusinessDto,
       success: GetBusinessDto,
