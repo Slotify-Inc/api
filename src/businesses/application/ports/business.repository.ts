@@ -7,7 +7,7 @@ import type {
   BusinessNameTakenError,
   BusinessNotFoundError,
 } from "#src/businesses/domain/business.errors.ts";
-import { Context, Effect } from "effect";
+import { Context, type Effect } from "effect";
 
 export class BusinessRepository extends Context.Service<
   BusinessRepository,

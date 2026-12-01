@@ -1,0 +1,7 @@
+node_modules
+.git
+.github
+.env*
+**/*.test.ts
+Dockerfile
+docker-compose.yml
