@@ -12,4 +12,4 @@ export class UserRepository extends Context.Service<
     readonly findById: (id: UserId) => Effect.Effect<Option.Option<User>>;
     readonly findCredentials: (email: string) => Effect.Effect<Option.Option<UserCredentials>>;
   }
->()("UserRepository") {}
+>()("users/UserRepository") {}

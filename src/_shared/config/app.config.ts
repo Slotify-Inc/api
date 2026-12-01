@@ -7,7 +7,7 @@ export class AppConfig extends Context.Service<
     readonly databaseUrl: Redacted.Redacted<string>;
     readonly jwtSecret: Redacted.Redacted<string>;
   }
->()("AppConfig") {
+>()("shared/AppConfig") {
   static readonly layer = Layer.effect(
     AppConfig,
     Effect.gen(function* () {

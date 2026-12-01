@@ -79,8 +79,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
         );
       const row = rows[0];
       if (row === undefined)
-        return yield* Effect.fail(new BusinessNotFoundError({ message: "Business not found" }));
-      if (row === undefined) return yield* Effect.die("UPDATE ... RETURNING returned no rows");
+        return yield* new BusinessNotFoundError({ message: "Business not found" });
       return toBusiness(row);
     });
 

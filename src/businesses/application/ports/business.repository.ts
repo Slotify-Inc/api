@@ -19,4 +19,4 @@ export class BusinessRepository extends Context.Service<
       data: Partial<CreateBusiness>,
     ) => Effect.Effect<Business, BusinessNameTakenError | BusinessNotFoundError>;
   }
->()("BusinessRepository") {}
+>()("businesses/BusinessRepository") {}
