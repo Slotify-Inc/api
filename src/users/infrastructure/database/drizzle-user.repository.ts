@@ -128,13 +128,18 @@ export const DrizzleUserRepositoryLive = Layer.effect(
       return rows.map(toUser);
     });
 
-    const updateEmail = Effect.fn("UserRepository.updateEmail")(function* (
+    const update = Effect.fn("UserRepository.update")(function* (
       id: UserId,
-      email: Email,
+      data: Partial<CreateUser>,
     ) {
+      if (Object.keys(data).length === 0) {
+        const user = yield* findById(id);
+        if (Option.isNone(user)) return yield* new UserNotFoundError({ message: "User not found" });
+        return user.value;
+      }
       const rows = yield* db
         .update(usersTable)
-        .set({ email })
+        .set(data)
         .where(eq(usersTable.id, id))
         .returning()
         .pipe(
@@ -162,6 +167,15 @@ export const DrizzleUserRepositoryLive = Layer.effect(
       if (rows.length === 0) return yield* new UserNotFoundError({ message: "User not found" });
     });
 
+    const remove = Effect.fn("UserRepository.delete")(function* (id: UserId) {
+      const rows = yield* db
+        .delete(usersTable)
+        .where(eq(usersTable.id, id))
+        .returning({ id: usersTable.id })
+        .pipe(Effect.orDie);
+      if (rows.length === 0) return yield* new UserNotFoundError({ message: "User not found" });
+    });
+
     return UserRepository.of({
       create,
       findById,
@@ -169,8 +183,9 @@ export const DrizzleUserRepositoryLive = Layer.effect(
       findIdsMatching,
       findByRole,
       findCredentials,
-      updateEmail,
+      update,
       updatePasswordHash,
+      delete: remove,
     });
   }),
 );

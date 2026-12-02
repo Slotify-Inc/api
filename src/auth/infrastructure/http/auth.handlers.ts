@@ -4,6 +4,8 @@ import type { PasswordHasher } from "#src/auth/application/ports/password.hasher
 import { changeEmail } from "#src/auth/application/use-cases/change-email.use-case.ts";
 import { changePassword } from "#src/auth/application/use-cases/change-password.use-case.ts";
 import { createAdmin } from "#src/auth/application/use-cases/create-admin.use-case.ts";
+import { deleteAdmin } from "#src/auth/application/use-cases/delete-admin.use-case.ts";
+import { updateAdmin } from "#src/auth/application/use-cases/update-admin.use-case.ts";
 import { getAdmins } from "#src/auth/application/use-cases/get-admins.use-case.ts";
 import { CurrentUser } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { loginUser } from "#src/auth/application/use-cases/login-user.use-case.ts";
@@ -46,6 +48,12 @@ export const AuthHandlersLive = HttpApiBuilder.group(Api, "auth", (handlers) =>
       }),
       createAdmin: Effect.fn("auth.createAdmin")(function* ({ payload: { password, ...data } }) {
         return toGetUserDto(yield* run(createAdmin(data, password)));
+      }),
+      updateAdmin: Effect.fn("auth.updateAdmin")(function* ({ params: { id }, payload }) {
+        return toGetUserDto(yield* run(updateAdmin(id, payload)));
+      }),
+      deleteAdmin: Effect.fn("auth.deleteAdmin")(function* ({ params: { id } }) {
+        yield* run(deleteAdmin(id));
       }),
     });
   }),

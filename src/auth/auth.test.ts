@@ -20,6 +20,8 @@ import { authenticateUser } from "#src/auth/application/use-cases/authenticate-u
 import { changeEmail } from "#src/auth/application/use-cases/change-email.use-case.ts";
 import { changePassword } from "#src/auth/application/use-cases/change-password.use-case.ts";
 import { createAdmin } from "#src/auth/application/use-cases/create-admin.use-case.ts";
+import { deleteAdmin } from "#src/auth/application/use-cases/delete-admin.use-case.ts";
+import { updateAdmin } from "#src/auth/application/use-cases/update-admin.use-case.ts";
 import { getAdmins } from "#src/auth/application/use-cases/get-admins.use-case.ts";
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
@@ -78,18 +80,25 @@ const InMemoryUserRepository = Layer.effect(
           [...store.values()].map((c) => c.user).filter((user) => user.role === role),
         ),
       findCredentials: (email) => Effect.sync(() => Option.fromNullishOr(store.get(email))),
-      updateEmail: (id, email) =>
+      update: (id, data) =>
         Effect.suspend((): Effect.Effect<User, EmailTakenError | UserNotFoundError> => {
           const current = [...store.values()].find((c) => c.user.id === id);
           if (!current) return Effect.fail(new UserNotFoundError({ message: "User not found" }));
-          const taken = store.get(email);
+          const user = new User({ ...current.user, ...data });
+          const taken = store.get(user.email);
           if (taken && taken.user.id !== id) {
             return Effect.fail(new EmailTakenError({ message: "Email is already taken" }));
           }
-          const user = new User({ ...current.user, email });
           store.delete(current.user.email);
-          store.set(email, { ...current, user });
+          store.set(user.email, { ...current, user });
           return Effect.succeed(user);
+        }),
+      delete: (id) =>
+        Effect.suspend(() => {
+          const current = [...store.values()].find((c) => c.user.id === id);
+          if (!current) return Effect.fail(new UserNotFoundError({ message: "User not found" }));
+          store.delete(current.user.email);
+          return Effect.void;
         }),
       updatePasswordHash: (id, passwordHash) =>
         Effect.suspend(() => {
@@ -220,6 +229,34 @@ describe("account use cases", () => {
       const old = yield* Effect.flip(authenticateUser(alice.email, password));
       expect([wrong._tag, old._tag]).toEqual(["IncorrectPasswordError", "UnauthorizedError"]);
       expect((yield* authenticateUser(alice.email, next)).id).toBe(user.id);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("admin management", () => {
+  const bob: CreateUser = { ...alice, email: Email.make("bob@example.com"), firstName: "Bob" };
+
+  it.effect("updates an admin but not a regular user", () =>
+    Effect.gen(function* () {
+      const { user } = yield* registerUser(alice, password);
+      const admin = yield* createAdmin(bob, password);
+      const updated = yield* updateAdmin(admin.id, { lastName: "Martin" });
+      const notAdmin = yield* Effect.flip(updateAdmin(user.id, { lastName: "Martin" }));
+      const taken = yield* Effect.flip(updateAdmin(admin.id, { email: alice.email }));
+      expect(updated.lastName).toBe("Martin");
+      expect([notAdmin._tag, taken._tag]).toEqual(["UserNotFoundError", "EmailTakenError"]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("deletes admins but never the last one", () =>
+    Effect.gen(function* () {
+      const first = yield* createAdmin(alice, password);
+      const second = yield* createAdmin(bob, password);
+      yield* deleteAdmin(first.id);
+      const last = yield* Effect.flip(deleteAdmin(second.id));
+      const gone = yield* Effect.flip(deleteAdmin(first.id));
+      expect([last._tag, gone._tag]).toEqual(["LastAdminError", "UserNotFoundError"]);
+      expect((yield* getAdmins()).map((admin) => admin.id)).toEqual([second.id]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

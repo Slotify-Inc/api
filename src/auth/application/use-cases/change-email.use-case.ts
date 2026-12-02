@@ -10,5 +10,5 @@ export const changeEmail = Effect.fn("changeEmail")(function* (
 ) {
   yield* verifyPassword(actor, currentPassword);
   const usersRepository = yield* UserRepository;
-  return yield* usersRepository.updateEmail(actor.id, email);
+  return yield* usersRepository.update(actor.id, { email });
 });

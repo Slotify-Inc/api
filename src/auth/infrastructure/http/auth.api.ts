@@ -1,10 +1,16 @@
-import { IncorrectPasswordError, UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
+import {
+  IncorrectPasswordError,
+  LastAdminError,
+  UnauthorizedError,
+} from "#src/auth/domain/auth.errors.ts";
 import { AdminAuth, Auth } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { ChangeEmailDto } from "#src/auth/infrastructure/http/dtos/requests/change-email.dto.ts";
 import { ChangePasswordDto } from "#src/auth/infrastructure/http/dtos/requests/change-password.dto.ts";
 import { LoginDto } from "#src/auth/infrastructure/http/dtos/requests/login.dto.ts";
 import { RegisterDto } from "#src/auth/infrastructure/http/dtos/requests/register.dto.ts";
+import { UpdateAdminDto } from "#src/auth/infrastructure/http/dtos/requests/update-admin.dto.ts";
 import { AuthDto } from "#src/auth/infrastructure/http/dtos/responses/auth.dto.ts";
+import { UserId } from "#src/users/domain/user.entity.ts";
 import { EmailTakenError, UserNotFoundError } from "#src/users/domain/user.errors.ts";
 import { GetUserDto } from "#src/users/infrastructure/http/dtos/responses/get-user.dto.ts";
 import { Schema } from "effect";
@@ -47,5 +53,19 @@ export class AuthApi extends HttpApiGroup.make("auth")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Create an admin account"),
+    HttpApiEndpoint.patch("updateAdmin", "/admins/:id", {
+      params: { id: UserId },
+      payload: UpdateAdminDto,
+      success: GetUserDto,
+      error: [EmailTakenError, UserNotFoundError],
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Update an admin account"),
+    HttpApiEndpoint.delete("deleteAdmin", "/admins/:id", {
+      params: { id: UserId },
+      error: [LastAdminError, UserNotFoundError],
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Delete an admin account"),
   )
   .prefix("/auth") {}

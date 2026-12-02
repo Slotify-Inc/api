@@ -1,6 +1,5 @@
 import type {
   CreateUser,
-  Email,
   Role,
   User,
   UserCredentials,
@@ -22,13 +21,14 @@ export class UserRepository extends Context.Service<
     readonly findIdsMatching: (search: string, limit: number) => Effect.Effect<UserId[]>;
     readonly findByRole: (role: Role) => Effect.Effect<User[]>;
     readonly findCredentials: (email: string) => Effect.Effect<Option.Option<UserCredentials>>;
-    readonly updateEmail: (
+    readonly update: (
       id: UserId,
-      email: Email,
+      data: Partial<CreateUser>,
     ) => Effect.Effect<User, EmailTakenError | UserNotFoundError>;
     readonly updatePasswordHash: (
       id: UserId,
       passwordHash: Redacted.Redacted<string>,
     ) => Effect.Effect<void, UserNotFoundError>;
+    readonly delete: (id: UserId) => Effect.Effect<void, UserNotFoundError>;
   }
 >()("users/UserRepository") {}
