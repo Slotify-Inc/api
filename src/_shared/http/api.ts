@@ -6,6 +6,7 @@ import {
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { BusinessesApi } from "#src/businesses/infrastructure/http/businesses.api.ts";
 import { CatalogApi } from "#src/catalog/infrastructure/http/catalog.api.ts";
+import { EmployeesApi } from "#src/employees/infrastructure/http/employees.api.ts";
 import { UsersApi } from "#src/users/infrastructure/http/users.api.ts";
 import { HttpApi, HttpApiMiddleware, OpenApi } from "effect/http-api";
 
@@ -21,6 +22,7 @@ export class Api extends HttpApi.make("api")
   .add(UsersApi)
   .add(BusinessesApi)
   .add(CatalogApi)
+  .add(EmployeesApi)
   .middleware(HttpApiMiddleware.ProblemDetails)
   .prefix("/api/v1")
   .annotate(OpenApi.Transform, (spec) => {
