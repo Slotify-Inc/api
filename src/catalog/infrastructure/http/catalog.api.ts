@@ -29,7 +29,9 @@ export class CatalogApi extends HttpApiGroup.make("catalog")
       params: business,
       success: GetCatalogDto,
       error: BusinessNotFoundError,
-    }).annotate(OpenApi.Summary, "Get a business's services grouped by category, in order"),
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Get a business's services grouped by category, in order"),
     HttpApiEndpoint.post("createCategory", "/categories", {
       params: business,
       payload: CreateServiceCategoryDto,
