@@ -17,6 +17,10 @@ import {
   OptionalAuth,
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { authenticateUser } from "#src/auth/application/use-cases/authenticate-user.use-case.ts";
+import { changeEmail } from "#src/auth/application/use-cases/change-email.use-case.ts";
+import { changePassword } from "#src/auth/application/use-cases/change-password.use-case.ts";
+import { createAdmin } from "#src/auth/application/use-cases/create-admin.use-case.ts";
+import { getAdmins } from "#src/auth/application/use-cases/get-admins.use-case.ts";
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
 import {
@@ -27,7 +31,7 @@ import {
   UserId,
   type UserCredentials,
 } from "#src/users/domain/user.entity.ts";
-import { EmailTakenError } from "#src/users/domain/user.errors.ts";
+import { EmailTakenError, UserNotFoundError } from "#src/users/domain/user.errors.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 import { DateTime, Effect, Layer, Option, Redacted } from "effect";
@@ -49,7 +53,7 @@ const InMemoryUserRepository = Layer.effect(
   Effect.sync(() => {
     const store = new Map<string, UserCredentials>();
     return UserRepository.of({
-      create: (data, passwordHash) =>
+      create: (data, passwordHash, role) =>
         Effect.suspend(() => {
           if (store.has(data.email)) {
             return Effect.fail(new EmailTakenError({ message: "Email is already taken" }));
@@ -57,7 +61,7 @@ const InMemoryUserRepository = Layer.effect(
           const user = new User({
             ...data,
             id: UserId.make(crypto.randomUUID()),
-            role: "user",
+            role,
             createdAt: DateTime.nowUnsafe(),
           });
           store.set(user.email, { user, passwordHash });
@@ -69,7 +73,31 @@ const InMemoryUserRepository = Layer.effect(
         ),
       findByIds: () => Effect.die("unused"),
       findIdsMatching: () => Effect.die("unused"),
+      findByRole: (role) =>
+        Effect.sync(() =>
+          [...store.values()].map((c) => c.user).filter((user) => user.role === role),
+        ),
       findCredentials: (email) => Effect.sync(() => Option.fromNullishOr(store.get(email))),
+      updateEmail: (id, email) =>
+        Effect.suspend((): Effect.Effect<User, EmailTakenError | UserNotFoundError> => {
+          const current = [...store.values()].find((c) => c.user.id === id);
+          if (!current) return Effect.fail(new UserNotFoundError({ message: "User not found" }));
+          const taken = store.get(email);
+          if (taken && taken.user.id !== id) {
+            return Effect.fail(new EmailTakenError({ message: "Email is already taken" }));
+          }
+          const user = new User({ ...current.user, email });
+          store.delete(current.user.email);
+          store.set(email, { ...current, user });
+          return Effect.succeed(user);
+        }),
+      updatePasswordHash: (id, passwordHash) =>
+        Effect.suspend(() => {
+          const current = [...store.values()].find((c) => c.user.id === id);
+          if (!current) return Effect.fail(new UserNotFoundError({ message: "User not found" }));
+          store.set(current.user.email, { ...current, passwordHash });
+          return Effect.void;
+        }),
     });
   }),
 );
@@ -151,6 +179,47 @@ describe("auth use cases", () => {
         authenticateToken(Redacted.make(`token:${crypto.randomUUID()}`)),
       );
       expect([login._tag, garbage._tag, ghost._tag]).toEqual(Array(3).fill("UnauthorizedError"));
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("account use cases", () => {
+  const bob: CreateUser = { ...alice, email: Email.make("bob@example.com"), firstName: "Bob" };
+
+  it.effect("creates admins and lists only them", () =>
+    Effect.gen(function* () {
+      yield* registerUser(alice, password);
+      const admin = yield* createAdmin(bob, password);
+      const admins = yield* getAdmins();
+      expect(admin.role).toBe("admin");
+      expect(admins.map((user) => user.email)).toEqual([bob.email]);
+      expect((yield* Effect.flip(createAdmin(alice, password)))._tag).toBe("EmailTakenError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("changes the email after checking the current password", () =>
+    Effect.gen(function* () {
+      const { user } = yield* registerUser(alice, password);
+      yield* registerUser(bob, password);
+      const newEmail = Email.make("alice@new.example.com");
+      const wrong = yield* Effect.flip(changeEmail(user, newEmail, Redacted.make("nope")));
+      const taken = yield* Effect.flip(changeEmail(user, bob.email, password));
+      const updated = yield* changeEmail(user, newEmail, password);
+      expect([wrong._tag, taken._tag]).toEqual(["IncorrectPasswordError", "EmailTakenError"]);
+      expect(updated.email).toBe(newEmail);
+      expect((yield* authenticateUser(newEmail, password)).id).toBe(user.id);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("changes the password after checking the current one", () =>
+    Effect.gen(function* () {
+      const { user } = yield* registerUser(alice, password);
+      const next = Redacted.make("another long password");
+      const wrong = yield* Effect.flip(changePassword(user, Redacted.make("nope"), next));
+      yield* changePassword(user, password, next);
+      const old = yield* Effect.flip(authenticateUser(alice.email, password));
+      expect([wrong._tag, old._tag]).toEqual(["IncorrectPasswordError", "UnauthorizedError"]);
+      expect((yield* authenticateUser(alice.email, next)).id).toBe(user.id);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

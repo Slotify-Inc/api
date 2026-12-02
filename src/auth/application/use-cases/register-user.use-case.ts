@@ -11,7 +11,7 @@ export const registerUser = Effect.fn("registerUser")(function* (
   const hasher = yield* PasswordHasher;
   const usersRepository = yield* UserRepository;
   const passwordHash = yield* hasher.hash(password);
-  const user = yield* usersRepository.create(data, passwordHash);
+  const user = yield* usersRepository.create(data, passwordHash, "user");
   const tokens = yield* TokenService;
   const token = yield* tokens.issue(user.id);
   return { user, token };

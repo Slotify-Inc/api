@@ -1,8 +1,13 @@
-import { UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
+import { IncorrectPasswordError, UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
+import { AdminAuth, Auth } from "#src/auth/infrastructure/http/authentication.middleware.ts";
+import { ChangeEmailDto } from "#src/auth/infrastructure/http/dtos/requests/change-email.dto.ts";
+import { ChangePasswordDto } from "#src/auth/infrastructure/http/dtos/requests/change-password.dto.ts";
 import { LoginDto } from "#src/auth/infrastructure/http/dtos/requests/login.dto.ts";
 import { RegisterDto } from "#src/auth/infrastructure/http/dtos/requests/register.dto.ts";
 import { AuthDto } from "#src/auth/infrastructure/http/dtos/responses/auth.dto.ts";
-import { EmailTakenError } from "#src/users/domain/user.errors.ts";
+import { EmailTakenError, UserNotFoundError } from "#src/users/domain/user.errors.ts";
+import { GetUserDto } from "#src/users/infrastructure/http/dtos/responses/get-user.dto.ts";
+import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
 export class AuthApi extends HttpApiGroup.make("auth")
@@ -17,5 +22,30 @@ export class AuthApi extends HttpApiGroup.make("auth")
       success: AuthDto,
       error: UnauthorizedError,
     }).annotate(OpenApi.Summary, "Login"),
+    HttpApiEndpoint.patch("changeEmail", "/me/email", {
+      payload: ChangeEmailDto,
+      success: GetUserDto,
+      error: [IncorrectPasswordError, EmailTakenError, UserNotFoundError],
+    })
+      .middleware(Auth)
+      .annotate(OpenApi.Summary, "Change the current user's email"),
+    HttpApiEndpoint.put("changePassword", "/me/password", {
+      payload: ChangePasswordDto,
+      error: [IncorrectPasswordError, UserNotFoundError],
+    })
+      .middleware(Auth)
+      .annotate(OpenApi.Summary, "Change the current user's password"),
+    HttpApiEndpoint.get("admins", "/admins", {
+      success: Schema.Array(GetUserDto),
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "List admin accounts"),
+    HttpApiEndpoint.post("createAdmin", "/admins", {
+      payload: RegisterDto,
+      success: GetUserDto,
+      error: EmailTakenError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Create an admin account"),
   )
   .prefix("/auth") {}

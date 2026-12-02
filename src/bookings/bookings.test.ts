@@ -201,7 +201,10 @@ const TestLayerWithUsers = Layer.mergeAll(
           customer.firstName.toLowerCase().includes(search.toLowerCase()) ? [customer.id] : [],
         ),
       create: () => Effect.die("unused"),
+      findByRole: () => Effect.die("unused"),
       findCredentials: () => Effect.die("unused"),
+      updateEmail: () => Effect.die("unused"),
+      updatePasswordHash: () => Effect.die("unused"),
     }),
   ),
 );
