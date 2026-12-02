@@ -6,6 +6,7 @@ import { deleteBusiness } from "#src/businesses/application/use-cases/delete-bus
 import { getAllBusinesses } from "#src/businesses/application/use-cases/get-all-businesses.use-case.ts";
 import { updateBusiness } from "#src/businesses/application/use-cases/update-business.use-case.ts";
 import type { Business } from "#src/businesses/domain/business.entity.ts";
+import { GetBusinessLiteDto } from "#src/businesses/infrastructure/http/dtos/responses/get-business-lite.dto.ts";
 import { GetBusinessDto } from "#src/businesses/infrastructure/http/dtos/responses/get-business.dto.ts";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
@@ -20,7 +21,9 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
     return handlers.handleAll({
       findAll: Effect.fn("businesses.findAll")(function* () {
         const businesses = yield* run(getAllBusinesses());
-        return businesses.map(toGetBusinessDto);
+        return businesses.map(
+          ({ id, name, description }) => new GetBusinessLiteDto({ id, name, description }),
+        );
       }),
 
       findById: Effect.fn("businesses.findById")(function* ({ params: { id } }) {
@@ -33,6 +36,17 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
 
       update: Effect.fn("businesses.update")(function* ({ params: { id }, payload }) {
         return toGetBusinessDto(yield* run(updateBusiness(id, payload)));
+      }),
+
+      updateSettings: Effect.fn("businesses.updateSettings")(function* ({
+        params: { id },
+        payload,
+      }) {
+        return toGetBusinessDto(
+          yield* run(updateBusiness(id, payload)).pipe(
+            Effect.catchTag("BusinessNameTakenError", Effect.die),
+          ),
+        );
       }),
 
       delete: Effect.fn("businesses.delete")(function* ({ params: { id } }) {

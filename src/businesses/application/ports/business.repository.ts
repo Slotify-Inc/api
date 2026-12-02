@@ -2,6 +2,7 @@ import type {
   Business,
   BusinessId,
   CreateBusiness,
+  UpdateBusiness,
 } from "#src/businesses/domain/business.entity.ts";
 import type {
   BusinessNameTakenError,
@@ -17,7 +18,7 @@ export class BusinessRepository extends Context.Service<
     readonly create: (data: CreateBusiness) => Effect.Effect<Business, BusinessNameTakenError>;
     readonly update: (
       id: BusinessId,
-      data: Partial<CreateBusiness>,
+      data: UpdateBusiness,
     ) => Effect.Effect<Business, BusinessNameTakenError | BusinessNotFoundError>;
     readonly delete: (id: BusinessId) => Effect.Effect<void, BusinessNotFoundError>;
   }

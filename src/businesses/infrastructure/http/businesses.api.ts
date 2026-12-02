@@ -5,7 +5,9 @@ import {
   BusinessNotFoundError,
 } from "#src/businesses/domain/business.errors.ts";
 import { CreateBusinessDto } from "#src/businesses/infrastructure/http/dtos/requests/create-business.dto.ts";
+import { UpdateBusinessSettingsDto } from "#src/businesses/infrastructure/http/dtos/requests/update-business-settings.dto.ts";
 import { UpdateBusinessDto } from "#src/businesses/infrastructure/http/dtos/requests/update-business.dto.ts";
+import { GetBusinessLiteDto } from "#src/businesses/infrastructure/http/dtos/responses/get-business-lite.dto.ts";
 import { GetBusinessDto } from "#src/businesses/infrastructure/http/dtos/responses/get-business.dto.ts";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
@@ -13,7 +15,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 export class BusinessesApi extends HttpApiGroup.make("businesses")
   .add(
     HttpApiEndpoint.get("findAll", "/", {
-      success: Schema.Array(GetBusinessDto),
+      success: Schema.Array(GetBusinessLiteDto),
     }).annotate(OpenApi.Summary, "Get all businesses"),
     HttpApiEndpoint.get("findById", "/:id", {
       params: { id: BusinessId },
@@ -35,6 +37,14 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Update a business"),
+    HttpApiEndpoint.put("updateSettings", "/:id/settings", {
+      params: { id: BusinessId },
+      payload: UpdateBusinessSettingsDto,
+      success: GetBusinessDto,
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Replace a business's opening hours, time zone and slot interval"),
     HttpApiEndpoint.delete("delete", "/:id", {
       params: { id: BusinessId },
       error: BusinessNotFoundError,

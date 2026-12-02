@@ -1,0 +1,3 @@
+ALTER TABLE "businesses" ADD COLUMN "timezone" text DEFAULT 'Europe/Paris' NOT NULL;--> statement-breakpoint
+ALTER TABLE "businesses" ADD COLUMN "slot_interval" integer DEFAULT 30 NOT NULL;--> statement-breakpoint
+ALTER TABLE "businesses" ADD COLUMN "opening_hours" jsonb DEFAULT '[[{"start":"09:00","end":"12:00"},{"start":"14:00","end":"18:00"}],[{"start":"09:00","end":"12:00"},{"start":"14:00","end":"18:00"}],[{"start":"09:00","end":"12:00"},{"start":"14:00","end":"18:00"}],[{"start":"09:00","end":"12:00"},{"start":"14:00","end":"18:00"}],[{"start":"09:00","end":"12:00"},{"start":"14:00","end":"18:00"}],[],[]]' NOT NULL;

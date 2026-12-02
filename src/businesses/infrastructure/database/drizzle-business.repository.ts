@@ -5,6 +5,7 @@ import {
   Business,
   BusinessId,
   type CreateBusiness,
+  type UpdateBusiness,
 } from "#src/businesses/domain/business.entity.ts";
 import {
   BusinessNameTakenError,
@@ -23,6 +24,9 @@ const toBusiness = (row: BusinessRow): Business =>
     id: BusinessId.make(row.id),
     name: row.name,
     description: row.description,
+    timezone: row.timezone,
+    slotInterval: row.slotInterval,
+    openingHours: row.openingHours,
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
@@ -73,7 +77,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
 
     const update = Effect.fn("BusinessRepository.update")(function* (
       id: BusinessId,
-      data: Partial<CreateBusiness>,
+      data: UpdateBusiness,
     ) {
       const rows = yield* db
         .update(businessesTable)
