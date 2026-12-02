@@ -1,5 +1,6 @@
 import { getAvailability } from "#src/availability/application/use-cases/get-availability.use-case.ts";
 import { computeSlots, LocalDate } from "#src/availability/domain/availability.ts";
+import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import {
   DEFAULT_BUSINESS_SETTINGS,
@@ -51,6 +52,7 @@ const slots = (
     employees,
     serviceId: SERVICE_ID,
     durationMinutes: 60,
+    busy: [],
     now: LONG_AGO,
     ...overrides,
   });
@@ -128,6 +130,24 @@ describe("computeSlots", () => {
     ]);
   });
 
+  it("drops the times that overlap a booking of that employee only", () => {
+    const lea = employee("Léa");
+    const sam = employee("Sam");
+    const busy = [
+      {
+        employeeId: lea.id,
+        startsAt: DateTime.makeUnsafe("2026-12-14T09:00:00Z"),
+        endsAt: DateTime.makeUnsafe("2026-12-14T09:30:00Z"),
+      },
+    ];
+    const result = slots([lea, sam], { busy });
+    const at = (time: string) => result.find((slot) => slot.time === time)?.employeeIds;
+    expect(at("09:00")).toEqual([lea.id, sam.id]);
+    expect(at("09:30")).toEqual([sam.id]);
+    expect(at("10:00")).toEqual([sam.id]);
+    expect(at("10:30")).toEqual([lea.id, sam.id]);
+  });
+
   it("steps by the business slot interval", () => {
     const result = slots([employee("Léa")], { slotInterval: 15, durationMinutes: 165 });
     expect(times(result)).toEqual([
@@ -189,6 +209,7 @@ const TestLayer = Layer.mergeAll(
             durationMinutes: 60,
             priceCents: 2500,
             visible: true,
+            bookable: true,
             position: 0,
             createdAt: LONG_AGO,
             updatedAt: LONG_AGO,
@@ -202,6 +223,15 @@ const TestLayer = Layer.mergeAll(
       updateService: () => Effect.die("unused"),
       deleteService: () => Effect.die("unused"),
       reorderServices: () => Effect.die("unused"),
+    }),
+  ),
+  Layer.succeed(
+    BookingRepository,
+    BookingRepository.of({
+      findBetween: () => Effect.succeed([]),
+      create: () => Effect.die("unused"),
+      update: () => Effect.die("unused"),
+      delete: () => Effect.die("unused"),
     }),
   ),
   Layer.succeed(

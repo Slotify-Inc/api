@@ -61,6 +61,7 @@ const FakeCatalogRepository = Layer.succeed(
           durationMinutes: 30,
           priceCents: 2500,
           visible: true,
+          bookable: true,
           position: 0,
           createdAt: DateTime.nowUnsafe(),
           updatedAt: DateTime.nowUnsafe(),

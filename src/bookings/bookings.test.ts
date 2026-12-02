@@ -1,0 +1,352 @@
+import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
+import { createAppointment } from "#src/bookings/application/use-cases/create-appointment.use-case.ts";
+import { createBlock } from "#src/bookings/application/use-cases/create-block.use-case.ts";
+import { deleteBooking } from "#src/bookings/application/use-cases/delete-booking.use-case.ts";
+import { updateAppointment } from "#src/bookings/application/use-cases/update-appointment.use-case.ts";
+import { updateBlock } from "#src/bookings/application/use-cases/update-block.use-case.ts";
+import { getBookings } from "#src/bookings/application/use-cases/get-bookings.use-case.ts";
+import { Booking, BookingId } from "#src/bookings/domain/booking.entity.ts";
+import { BookingConflictError, BookingNotFoundError } from "#src/bookings/domain/booking.errors.ts";
+import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
+import { DEFAULT_BUSINESS_SETTINGS } from "#src/businesses/domain/business-settings.ts";
+import { Business, BusinessId } from "#src/businesses/domain/business.entity.ts";
+import { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
+import { Service, ServiceId } from "#src/catalog/domain/service.entity.ts";
+import { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
+import { Employee, EmployeeId } from "#src/employees/domain/employee.entity.ts";
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Effect, Layer } from "effect";
+
+const BUSINESS_ID = BusinessId.make(crypto.randomUUID());
+const SERVICE_ID = ServiceId.make(crypto.randomUUID());
+const LONG_AGO = DateTime.makeUnsafe("2000-01-01T00:00:00Z");
+const MONDAY = "2099-12-14";
+
+const employee = (name: string, position: number) =>
+  new Employee({
+    id: EmployeeId.make(crypto.randomUUID()),
+    businessId: BUSINESS_ID,
+    name,
+    color: "#6e4bff",
+    active: true,
+    openingHours: null,
+    serviceIds: [SERVICE_ID],
+    position,
+    createdAt: LONG_AGO,
+    updatedAt: LONG_AGO,
+  });
+
+const lea = employee("Léa", 0);
+const sam = employee("Sam", 1);
+const newcomer = new Employee({ ...employee("Noé", 2), serviceIds: [] });
+
+const InMemoryBookingRepository = Layer.effect(
+  BookingRepository,
+  Effect.sync(() => {
+    const store = new Map<BookingId, Booking>();
+    return BookingRepository.of({
+      findBetween: (businessId, from, to) =>
+        Effect.succeed(
+          [...store.values()].filter(
+            (booking) =>
+              booking.businessId === businessId &&
+              DateTime.isLessThan(booking.startsAt, to) &&
+              DateTime.isLessThan(from, booking.endsAt),
+          ),
+        ),
+      create: (businessId, data) => {
+        const overlaps = [...store.values()].some(
+          (booking) =>
+            booking.employeeId === data.employeeId &&
+            DateTime.isLessThan(booking.startsAt, data.endsAt) &&
+            DateTime.isLessThan(data.startsAt, booking.endsAt),
+        );
+        if (overlaps)
+          return Effect.fail(new BookingConflictError({ message: "Overlapping booking" }));
+        const booking = new Booking({
+          ...data,
+          id: BookingId.make(crypto.randomUUID()),
+          businessId,
+          createdAt: LONG_AGO,
+          updatedAt: LONG_AGO,
+        });
+        store.set(booking.id, booking);
+        return Effect.succeed(booking);
+      },
+      update: (businessId, id, kind, data) => {
+        const current = store.get(id);
+        if (current?.businessId !== businessId || current.kind !== kind)
+          return Effect.fail(new BookingNotFoundError({ message: "Booking not found" }));
+        const overlaps = [...store.values()].some(
+          (booking) =>
+            booking.id !== id &&
+            booking.employeeId === data.employeeId &&
+            DateTime.isLessThan(booking.startsAt, data.endsAt) &&
+            DateTime.isLessThan(data.startsAt, booking.endsAt),
+        );
+        if (overlaps)
+          return Effect.fail(new BookingConflictError({ message: "Overlapping booking" }));
+        const booking = new Booking({ ...current, ...data });
+        store.set(id, booking);
+        return Effect.succeed(booking);
+      },
+      delete: (businessId, id) =>
+        store.get(id)?.businessId === businessId
+          ? Effect.sync(() => void store.delete(id))
+          : Effect.fail(new BookingNotFoundError({ message: "Booking not found" })),
+    });
+  }),
+);
+
+const TestLayer = Layer.mergeAll(
+  InMemoryBookingRepository,
+  Layer.succeed(
+    BusinessRepository,
+    BusinessRepository.of({
+      findAll: () => Effect.die("unused"),
+      findById: (id) =>
+        Effect.succeed(
+          new Business({
+            ...DEFAULT_BUSINESS_SETTINGS,
+            id,
+            name: "Salon",
+            description: "Salon",
+            createdAt: LONG_AGO,
+            updatedAt: LONG_AGO,
+          }),
+        ),
+      create: () => Effect.die("unused"),
+      update: () => Effect.die("unused"),
+      delete: () => Effect.die("unused"),
+    }),
+  ),
+  Layer.succeed(
+    CatalogRepository,
+    CatalogRepository.of({
+      findCategories: () => Effect.die("unused"),
+      findServices: (businessId) =>
+        Effect.succeed([
+          new Service({
+            id: SERVICE_ID,
+            businessId,
+            categoryId: null,
+            name: "Coupe",
+            description: "",
+            durationMinutes: 45,
+            priceCents: 2500,
+            visible: true,
+            bookable: true,
+            position: 0,
+            createdAt: LONG_AGO,
+            updatedAt: LONG_AGO,
+          }),
+        ]),
+      createCategory: () => Effect.die("unused"),
+      updateCategory: () => Effect.die("unused"),
+      deleteCategory: () => Effect.die("unused"),
+      reorderCategories: () => Effect.die("unused"),
+      createService: () => Effect.die("unused"),
+      updateService: () => Effect.die("unused"),
+      deleteService: () => Effect.die("unused"),
+      reorderServices: () => Effect.die("unused"),
+    }),
+  ),
+  Layer.succeed(
+    EmployeeRepository,
+    EmployeeRepository.of({
+      findAll: () => Effect.succeed([lea, sam, newcomer]),
+      create: () => Effect.die("unused"),
+      update: () => Effect.die("unused"),
+      delete: () => Effect.die("unused"),
+      reorder: () => Effect.die("unused"),
+    }),
+  ),
+);
+
+const appointment = { serviceId: SERVICE_ID, date: MONDAY, time: "10:00", customerName: "Inès" };
+
+describe("createAppointment", () => {
+  it.effect("ends after the service duration, in the business time zone", () =>
+    Effect.gen(function* () {
+      const booking = yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: sam.id });
+      expect(booking.employeeId).toBe(sam.id);
+      expect(DateTime.formatIso(booking.startsAt)).toBe("2099-12-14T09:00:00.000Z");
+      expect(DateTime.formatIso(booking.endsAt)).toBe("2099-12-14T09:45:00.000Z");
+      expect([booking.kind, booking.customerPhone, booking.note]).toEqual([
+        "appointment",
+        null,
+        "",
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("assigns the first free employee when none is chosen", () =>
+    Effect.gen(function* () {
+      const first = yield* createAppointment(BUSINESS_ID, appointment);
+      const second = yield* createAppointment(BUSINESS_ID, appointment);
+      const third = yield* Effect.flip(createAppointment(BUSINESS_ID, appointment));
+      expect([first.employeeId, second.employeeId]).toEqual([lea.id, sam.id]);
+      expect(third._tag).toBe("BookingConflictError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects an overlap for the same employee", () =>
+    Effect.gen(function* () {
+      yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id });
+      const error = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, { ...appointment, time: "10:30", employeeId: lea.id }),
+      );
+      expect(error._tag).toBe("BookingConflictError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("fails on an unknown service or employee, or a local time that does not exist", () =>
+    Effect.gen(function* () {
+      const service = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, {
+          ...appointment,
+          serviceId: ServiceId.make(crypto.randomUUID()),
+        }),
+      );
+      const member = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, {
+          ...appointment,
+          employeeId: EmployeeId.make(crypto.randomUUID()),
+        }),
+      );
+      const time = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, {
+          ...appointment,
+          date: "2099-03-29",
+          time: "02:30",
+          employeeId: lea.id,
+        }),
+      );
+      expect([service._tag, member._tag, time._tag]).toEqual([
+        "ServiceNotFoundError",
+        "EmployeeNotFoundError",
+        "InvalidBookingTimeError",
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("refuses an employee who does not offer the service", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, { ...appointment, employeeId: newcomer.id }),
+      );
+      expect(error._tag).toBe("ServiceNotOfferedError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("createBlock", () => {
+  it.effect("blocks the whole local day without start and end", () =>
+    Effect.gen(function* () {
+      const block = yield* createBlock(BUSINESS_ID, { employeeId: lea.id, date: MONDAY });
+      expect(block.kind).toBe("block");
+      expect(DateTime.formatIso(block.startsAt)).toBe("2099-12-13T23:00:00.000Z");
+      expect(DateTime.formatIso(block.endsAt)).toBe("2099-12-14T23:00:00.000Z");
+      const error = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id }),
+      );
+      expect(error._tag).toBe("BookingConflictError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects a half-open or inverted range, and an unknown employee", () =>
+    Effect.gen(function* () {
+      const half = yield* Effect.flip(
+        createBlock(BUSINESS_ID, { employeeId: lea.id, date: MONDAY, start: "12:00" }),
+      );
+      const inverted = yield* Effect.flip(
+        createBlock(BUSINESS_ID, {
+          employeeId: lea.id,
+          date: MONDAY,
+          start: "13:00",
+          end: "12:00",
+        }),
+      );
+      const member = yield* Effect.flip(
+        createBlock(BUSINESS_ID, {
+          employeeId: EmployeeId.make(crypto.randomUUID()),
+          date: MONDAY,
+        }),
+      );
+      expect([half._tag, inverted._tag, member._tag]).toEqual([
+        "InvalidBookingTimeError",
+        "InvalidBookingTimeError",
+        "EmployeeNotFoundError",
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("getBookings and deleteBooking", () => {
+  it.effect("lists the bookings of the requested days, then deletes one", () =>
+    Effect.gen(function* () {
+      const booking = yield* createBlock(BUSINESS_ID, {
+        employeeId: lea.id,
+        date: MONDAY,
+        start: "12:00",
+        end: "13:00",
+      });
+      expect(yield* getBookings(BUSINESS_ID, { from: MONDAY, to: MONDAY })).toHaveLength(1);
+      expect(yield* getBookings(BUSINESS_ID, { from: "2099-12-15", to: "2099-12-15" })).toEqual([]);
+      yield* deleteBooking(BUSINESS_ID, booking.id);
+      const error = yield* Effect.flip(deleteBooking(BUSINESS_ID, booking.id));
+      expect(error._tag).toBe("BookingNotFoundError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects an inverted or too long range", () =>
+    Effect.gen(function* () {
+      const inverted = yield* Effect.flip(
+        getBookings(BUSINESS_ID, { from: MONDAY, to: "2099-12-13" }),
+      );
+      const tooLong = yield* Effect.flip(
+        getBookings(BUSINESS_ID, { from: MONDAY, to: "2100-03-01" }),
+      );
+      expect([inverted._tag, tooLong._tag]).toEqual([
+        "InvalidBookingTimeError",
+        "InvalidBookingTimeError",
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("updateAppointment and updateBlock", () => {
+  it.effect("moves an appointment without conflicting with itself", () =>
+    Effect.gen(function* () {
+      const booking = yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: sam.id });
+      const moved = yield* updateAppointment(BUSINESS_ID, booking.id, {
+        ...appointment,
+        employeeId: sam.id,
+        time: "10:15",
+        customerName: "Inès M.",
+      });
+      expect(DateTime.formatIso(moved.startsAt)).toBe("2099-12-14T09:15:00.000Z");
+      expect(moved.customerName).toBe("Inès M.");
+      const wrongKind = yield* Effect.flip(
+        updateBlock(BUSINESS_ID, booking.id, { employeeId: sam.id, date: MONDAY }),
+      );
+      expect(wrongKind._tag).toBe("BookingNotFoundError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("blocks a range of whole days, and rejects an inverted one", () =>
+    Effect.gen(function* () {
+      const block = yield* createBlock(BUSINESS_ID, { employeeId: lea.id, date: MONDAY });
+      const leave = yield* updateBlock(BUSINESS_ID, block.id, {
+        employeeId: lea.id,
+        date: MONDAY,
+        endDate: "2099-12-18",
+      });
+      expect(DateTime.formatIso(leave.endsAt)).toBe("2099-12-18T23:00:00.000Z");
+      const inverted = yield* Effect.flip(
+        createBlock(BUSINESS_ID, { employeeId: sam.id, date: MONDAY, endDate: "2099-12-13" }),
+      );
+      expect(inverted._tag).toBe("InvalidBookingTimeError");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});

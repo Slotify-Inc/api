@@ -16,3 +16,21 @@ export const isUniqueViolation = (
     sqlError.reason.constraint === constraint
   );
 };
+
+export const isConstraintViolation = (
+  error: { readonly cause: unknown },
+  constraint: string,
+): boolean => {
+  const cause = error.cause;
+  const sqlError = Cause.isCause(cause)
+    ? Option.getOrUndefined(Cause.findErrorOption(cause))
+    : cause;
+  if (!SqlError.isSqlError(sqlError) || sqlError.reason._tag !== "ConstraintError") return false;
+  const driverError = sqlError.reason.cause;
+  return (
+    typeof driverError === "object" &&
+    driverError !== null &&
+    "constraint" in driverError &&
+    driverError.constraint === constraint
+  );
+};

@@ -17,6 +17,7 @@ export class Service extends Schema.Class<Service>("Service")({
   ),
   priceCents: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000_000 })),
   visible: Schema.Boolean,
+  bookable: Schema.Boolean,
   position: Schema.Int,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
@@ -24,6 +25,6 @@ export class Service extends Schema.Class<Service>("Service")({
 
 export type CreateService = Pick<
   Service,
-  "categoryId" | "name" | "description" | "durationMinutes" | "priceCents" | "visible"
+  "categoryId" | "name" | "description" | "durationMinutes" | "priceCents" | "visible" | "bookable"
 >;
 export type UpdateService = Partial<CreateService>;

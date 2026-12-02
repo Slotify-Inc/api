@@ -1,0 +1,66 @@
+import { Api } from "#src/_shared/http/api.ts";
+import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
+import { createAppointment } from "#src/bookings/application/use-cases/create-appointment.use-case.ts";
+import { createBlock } from "#src/bookings/application/use-cases/create-block.use-case.ts";
+import { deleteBooking } from "#src/bookings/application/use-cases/delete-booking.use-case.ts";
+import { updateAppointment } from "#src/bookings/application/use-cases/update-appointment.use-case.ts";
+import { updateBlock } from "#src/bookings/application/use-cases/update-block.use-case.ts";
+import { getBookings } from "#src/bookings/application/use-cases/get-bookings.use-case.ts";
+import type { Booking } from "#src/bookings/domain/booking.entity.ts";
+import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
+import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
+import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
+import type { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
+import { Effect } from "effect";
+import { HttpApiBuilder } from "effect/http-api";
+
+const toGetBookingDto = (booking: Booking) => new GetBookingDto(booking);
+
+export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handlers) =>
+  Effect.gen(function* () {
+    const ports = yield* Effect.context<
+      BookingRepository | BusinessRepository | CatalogRepository | EmployeeRepository
+    >();
+    const run = Effect.provideContext(ports);
+
+    return handlers.handleAll({
+      getBookings: Effect.fn("bookings.getBookings")(function* ({ params: { businessId }, query }) {
+        return (yield* run(getBookings(businessId, query))).map(toGetBookingDto);
+      }),
+
+      createAppointment: Effect.fn("bookings.createAppointment")(function* ({
+        params: { businessId },
+        payload,
+      }) {
+        return toGetBookingDto(yield* run(createAppointment(businessId, payload)));
+      }),
+
+      createBlock: Effect.fn("bookings.createBlock")(function* ({
+        params: { businessId },
+        payload,
+      }) {
+        return toGetBookingDto(yield* run(createBlock(businessId, payload)));
+      }),
+
+      updateAppointment: Effect.fn("bookings.updateAppointment")(function* ({
+        params: { businessId, bookingId },
+        payload,
+      }) {
+        return toGetBookingDto(yield* run(updateAppointment(businessId, bookingId, payload)));
+      }),
+
+      updateBlock: Effect.fn("bookings.updateBlock")(function* ({
+        params: { businessId, bookingId },
+        payload,
+      }) {
+        return toGetBookingDto(yield* run(updateBlock(businessId, bookingId, payload)));
+      }),
+
+      deleteBooking: Effect.fn("bookings.deleteBooking")(function* ({
+        params: { businessId, bookingId },
+      }) {
+        yield* run(deleteBooking(businessId, bookingId));
+      }),
+    });
+  }),
+);

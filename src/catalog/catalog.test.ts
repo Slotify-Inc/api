@@ -120,6 +120,7 @@ const haircut = (categoryId: ServiceCategoryId | null, name: string): CreateServ
   durationMinutes: 30,
   priceCents: 2500,
   visible: true,
+  bookable: true,
 });
 
 const names = (items: readonly { name: string }[]) => items.map((item) => item.name);

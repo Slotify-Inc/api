@@ -5,6 +5,7 @@ import {
   OptionalAuth,
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { AvailabilityApi } from "#src/availability/infrastructure/http/availability.api.ts";
+import { BookingsApi } from "#src/bookings/infrastructure/http/bookings.api.ts";
 import { BusinessesApi } from "#src/businesses/infrastructure/http/businesses.api.ts";
 import { CatalogApi } from "#src/catalog/infrastructure/http/catalog.api.ts";
 import { EmployeesApi } from "#src/employees/infrastructure/http/employees.api.ts";
@@ -25,6 +26,7 @@ export class Api extends HttpApi.make("api")
   .add(CatalogApi)
   .add(EmployeesApi)
   .add(AvailabilityApi)
+  .add(BookingsApi)
   .middleware(HttpApiMiddleware.ProblemDetails)
   .prefix("/api/v1")
   .annotate(OpenApi.Transform, (spec) => {

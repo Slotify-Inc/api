@@ -13,10 +13,12 @@ export const Email = Schema.String.check(
 ).pipe(Schema.brand("Email"));
 export type Email = typeof Email.Type;
 
+export const FRENCH_PHONE_PATTERN = /^(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}$/;
+
 export const PhoneNumber = Schema.String.check(
   Schema.isMinCodePoints(10),
   Schema.isMaxLength(15),
-  Schema.isPattern(/^(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}$/),
+  Schema.isPattern(FRENCH_PHONE_PATTERN),
 ).pipe(Schema.brand("PhoneNumber"));
 export type PhoneNumber = typeof PhoneNumber.Type;
 

@@ -10,4 +10,5 @@ export class CreateServiceDto extends Schema.Class<CreateServiceDto>("CreateServ
   durationMinutes: Service.fields.durationMinutes,
   priceCents: Service.fields.priceCents,
   visible: Service.fields.visible,
+  bookable: Service.fields.bookable,
 }) {}

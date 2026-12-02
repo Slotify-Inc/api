@@ -50,6 +50,7 @@ const toService = (row: ServiceRow): Service =>
     durationMinutes: row.durationMinutes,
     priceCents: row.priceCents,
     visible: row.visible,
+    bookable: row.bookable,
     position: row.position,
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),

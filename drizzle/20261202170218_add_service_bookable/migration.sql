@@ -1,0 +1,1 @@
+ALTER TABLE "services" ADD COLUMN "bookable" boolean DEFAULT true NOT NULL;

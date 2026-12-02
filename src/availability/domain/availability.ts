@@ -43,6 +43,38 @@ export const intersectHours = (a: readonly TimeRange[], b: readonly TimeRange[])
 
 export const weekdayIndex = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 
+export const addDays = (date: string, days: number) => {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+};
+
+export const localToUtc = (
+  date: string,
+  minutes: number,
+  timeZone: string,
+  disambiguation: "reject" | "compatible" = "reject",
+): Option.Option<DateTime.Utc> => {
+  const local = new Date(`${date}T00:00:00Z`);
+  local.setUTCMinutes(minutes);
+  return DateTime.makeZoned(
+    {
+      year: local.getUTCFullYear(),
+      month: local.getUTCMonth() + 1,
+      day: local.getUTCDate(),
+      hour: local.getUTCHours(),
+      minute: local.getUTCMinutes(),
+    },
+    { timeZone, adjustForTimeZone: true, disambiguation },
+  ).pipe(Option.map(DateTime.toUtc));
+};
+
+export type BusyPeriod = {
+  readonly employeeId: EmployeeId;
+  readonly startsAt: DateTime.Utc;
+  readonly endsAt: DateTime.Utc;
+};
+
 export const computeSlots = (input: {
   readonly date: string;
   readonly timezone: string;
@@ -51,35 +83,35 @@ export const computeSlots = (input: {
   readonly employees: readonly Employee[];
   readonly serviceId: ServiceId;
   readonly durationMinutes: number;
+  readonly busy: readonly BusyPeriod[];
   readonly now: DateTime.Utc;
 }): Slot[] => {
   const weekday = weekdayIndex(input.date);
-  const year = Number(input.date.slice(0, 4));
-  const month = Number(input.date.slice(5, 7));
-  const day = Number(input.date.slice(8, 10));
-  const byMinute = new Map<number, EmployeeId[]>();
+  const byMinute = new Map<number, { start: DateTime.Utc; employeeIds: EmployeeId[] }>();
 
   for (const employee of input.employees) {
     if (!employee.active || !employee.serviceIds.includes(input.serviceId)) continue;
     const own = employee.openingHours ?? input.openingHours;
+    const busy = input.busy.filter((period) => period.employeeId === employee.id);
     for (const range of intersectHours(input.openingHours[weekday]!, own[weekday]!)) {
       for (let t = range.start; t + input.durationMinutes <= range.end; t += input.slotInterval) {
-        byMinute.set(t, [...(byMinute.get(t) ?? []), employee.id]);
+        const start = localToUtc(input.date, t, input.timezone);
+        if (Option.isNone(start) || DateTime.isLessThan(start.value, input.now)) continue;
+        const end = DateTime.add(start.value, { minutes: input.durationMinutes });
+        const taken = busy.some(
+          (period) =>
+            DateTime.isLessThan(period.startsAt, end) &&
+            DateTime.isLessThan(start.value, period.endsAt),
+        );
+        if (taken) continue;
+        const slot = byMinute.get(t) ?? { start: start.value, employeeIds: [] };
+        slot.employeeIds.push(employee.id);
+        byMinute.set(t, slot);
       }
     }
   }
 
   return [...byMinute]
     .sort(([a], [b]) => a - b)
-    .flatMap(([minutes, employeeIds]) => {
-      const start = DateTime.makeZoned(
-        { year, month, day, hour: Math.floor(minutes / 60), minute: minutes % 60 },
-        { timeZone: input.timezone, adjustForTimeZone: true, disambiguation: "reject" },
-      );
-      if (Option.isNone(start)) return [];
-      const utc = DateTime.toUtc(start.value);
-      return DateTime.isLessThan(utc, input.now)
-        ? []
-        : [new Slot({ time: toTime(minutes), start: utc, employeeIds })];
-    });
+    .map(([minutes, slot]) => new Slot({ time: toTime(minutes), ...slot }));
 };

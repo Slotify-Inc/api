@@ -12,6 +12,7 @@ import { BusinessesLive } from "#src/businesses/businesses.layer.ts";
 import { CatalogLive } from "#src/catalog/catalog.layer.ts";
 import { EmployeesLive } from "#src/employees/employees.layer.ts";
 import { AvailabilityLive } from "#src/availability/availability.layer.ts";
+import { BookingsLive } from "#src/bookings/bookings.layer.ts";
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/docs/openapi.json" }).pipe(
   Layer.provide([
@@ -21,6 +22,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/docs/openapi.js
     CatalogLive,
     EmployeesLive,
     AvailabilityLive,
+    BookingsLive,
   ]),
   Layer.provide([
     AuthMiddlewareLive,
