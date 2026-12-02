@@ -198,6 +198,7 @@ const TestLayer = Layer.mergeAll(
       create: () => Effect.die("unused"),
       update: () => Effect.die("unused"),
       delete: () => Effect.die("unused"),
+      reorder: () => Effect.die("unused"),
     }),
   ),
   Layer.succeed(

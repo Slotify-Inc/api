@@ -4,6 +4,8 @@ import {
   BusinessNameTakenError,
   BusinessNotFoundError,
 } from "#src/businesses/domain/business.errors.ts";
+import { InvalidOrderError } from "#src/catalog/domain/catalog.errors.ts";
+import { OrderBusinessesDto } from "#src/businesses/infrastructure/http/dtos/requests/order-businesses.dto.ts";
 import { CreateBusinessDto } from "#src/businesses/infrastructure/http/dtos/requests/create-business.dto.ts";
 import { UpdateBusinessSettingsDto } from "#src/businesses/infrastructure/http/dtos/requests/update-business-settings.dto.ts";
 import { UpdateBusinessDto } from "#src/businesses/infrastructure/http/dtos/requests/update-business.dto.ts";
@@ -16,7 +18,13 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
   .add(
     HttpApiEndpoint.get("findAll", "/", {
       success: Schema.Array(GetBusinessLiteDto),
-    }).annotate(OpenApi.Summary, "Get all businesses"),
+    }).annotate(OpenApi.Summary, "Get all businesses, in display order"),
+    HttpApiEndpoint.put("order", "/order", {
+      payload: OrderBusinessesDto,
+      error: InvalidOrderError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Reorder every business"),
     HttpApiEndpoint.get("findById", "/:id", {
       params: { id: BusinessId },
       success: GetBusinessDto,

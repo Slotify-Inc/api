@@ -11,6 +11,7 @@ export const businessesTable = pgTable("businesses", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull().unique(BUSINESSES_NAME_UNIQUE_CONSTRAINT),
   description: text().notNull(),
+  position: integer().notNull().default(0),
   timezone: text().notNull().default(DEFAULT_BUSINESS_SETTINGS.timezone),
   slotInterval: integer("slot_interval")
     .$type<SlotInterval>()

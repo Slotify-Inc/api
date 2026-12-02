@@ -4,6 +4,7 @@ import { createBusiness } from "#src/businesses/application/use-cases/create-bus
 import { getBusiness } from "#src/businesses/application/use-cases/get-business.use-case.ts";
 import { deleteBusiness } from "#src/businesses/application/use-cases/delete-business.use-case.ts";
 import { getAllBusinesses } from "#src/businesses/application/use-cases/get-all-businesses.use-case.ts";
+import { reorderBusinesses } from "#src/businesses/application/use-cases/reorder-businesses.use-case.ts";
 import { updateBusiness } from "#src/businesses/application/use-cases/update-business.use-case.ts";
 import type { Business } from "#src/businesses/domain/business.entity.ts";
 import { GetBusinessLiteDto } from "#src/businesses/infrastructure/http/dtos/responses/get-business-lite.dto.ts";
@@ -24,6 +25,10 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
         return businesses.map(
           ({ id, name, description }) => new GetBusinessLiteDto({ id, name, description }),
         );
+      }),
+
+      order: Effect.fn("businesses.order")(function* ({ payload }) {
+        yield* run(reorderBusinesses(payload.ids));
       }),
 
       findById: Effect.fn("businesses.findById")(function* ({ params: { id } }) {

@@ -16,7 +16,7 @@ import {
   businessesTable,
   type BusinessRow,
 } from "#src/businesses/infrastructure/database/businesses.table.ts";
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
 
 const toBusiness = (row: BusinessRow): Business =>
@@ -37,7 +37,11 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
     const db = yield* Database;
 
     const findAll = Effect.fn("BusinessRepository.findAll")(function* () {
-      const rows = yield* db.select().from(businessesTable).pipe(Effect.orDie);
+      const rows = yield* db
+        .select()
+        .from(businessesTable)
+        .orderBy(asc(businessesTable.position), asc(businessesTable.createdAt))
+        .pipe(Effect.orDie);
       return rows.map(toBusiness);
     });
 
@@ -59,6 +63,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
         .values({
           name: data.name,
           description: data.description,
+          position: sql<number>`(select coalesce(max(${businessesTable.position}) + 1, 0) from ${businessesTable})`,
         })
         .returning()
         .pipe(
@@ -109,6 +114,16 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
         return yield* new BusinessNotFoundError({ message: "Business not found" });
     });
 
-    return BusinessRepository.of({ create, delete: remove, findAll, findById, update });
+    const reorder = Effect.fn("BusinessRepository.reorder")(function* (ids: readonly BusinessId[]) {
+      yield* db
+        .transaction((tx) =>
+          Effect.forEach(ids, (id, position) =>
+            tx.update(businessesTable).set({ position }).where(eq(businessesTable.id, id)),
+          ),
+        )
+        .pipe(Effect.orDie);
+    });
+
+    return BusinessRepository.of({ create, delete: remove, findAll, findById, update, reorder });
   }),
 );
