@@ -9,9 +9,10 @@ import { HttpApiBuilder, HttpApiMiddleware, HttpApiScalar } from "effect/http-ap
 import { createServer } from "node:http";
 import { UsersLive } from "#src/users/users.layer.ts";
 import { BusinessesLive } from "#src/businesses/businesses.layer.ts";
+import { CatalogLive } from "#src/catalog/catalog.layer.ts";
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/docs/openapi.json" }).pipe(
-  Layer.provide([AuthLive, UsersLive, BusinessesLive]),
+  Layer.provide([AuthLive, UsersLive, BusinessesLive, CatalogLive]),
   Layer.provide([
     AuthMiddlewareLive,
     HttpApiMiddleware.layerProblemDetails({ includeDetails: true }),
