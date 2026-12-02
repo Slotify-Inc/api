@@ -56,6 +56,6 @@ const WEEKDAY: readonly TimeRange[] = [
 
 export const DEFAULT_BUSINESS_SETTINGS = {
   timezone: "Europe/Paris",
-  slotInterval: 30,
+  slotInterval: 15,
   openingHours: [WEEKDAY, WEEKDAY, WEEKDAY, WEEKDAY, WEEKDAY, [], []],
 } satisfies { timezone: string; slotInterval: SlotInterval; openingHours: OpeningHours };

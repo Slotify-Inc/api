@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "326f924c-68dc-41c0-88b2-fbdb6879efde",
+  "prevIds": [
+    "3f0ba503-3089-4b12-9ede-0b8faa04648e"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "businesses",
+        "slot_interval"
+      ],
+      "writes": [
+        "s|colprop|public.businesses.slot_interval.default"
+      ],
+      "reads": [
+        "n|tbl|public.businesses",
+        "n|sch|public",
+        "n|col|public.businesses.slot_interval"
+      ],
+      "sqlHash": "b7eb56485b1076d9"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"businesses\",\"slot_interval\"]",
+      "set": {
+        "default": "15"
+      }
+    }
+  ]
+}
