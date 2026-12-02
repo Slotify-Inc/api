@@ -4,10 +4,12 @@ import { AccessToken } from "#src/auth/domain/auth.entity.ts";
 import { UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
 import { UserId } from "#src/users/domain/user.entity.ts";
 import { errors, jwtVerify, SignJWT } from "jose";
+import { createHash, randomBytes } from "node:crypto";
 import { Data, Effect, Layer, Redacted } from "effect";
 
 const ISSUER = "effect-api";
-const TTL_SECONDS = 60 * 60;
+const TTL_SECONDS = 15 * 60;
+const REFRESH_TOKEN_BYTES = 32;
 // HS256 exige au moins 256 bits de secret.
 const MIN_SECRET_LENGTH = 32;
 
@@ -52,6 +54,12 @@ export const JoseTokenServiceLive = Layer.effect(
       return UserId.make(payload.sub);
     });
 
-    return TokenService.of({ issue, verify });
+    const generateRefreshToken = () =>
+      Effect.sync(() => Redacted.make(randomBytes(REFRESH_TOKEN_BYTES).toString("base64url")));
+
+    const hashRefreshToken = (token: Redacted.Redacted<string>) =>
+      Effect.sync(() => createHash("sha256").update(Redacted.value(token)).digest("hex"));
+
+    return TokenService.of({ issue, verify, generateRefreshToken, hashRefreshToken });
   }),
 );

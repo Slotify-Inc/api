@@ -4,6 +4,7 @@ import {
   AuthenticationLive,
   OptionalAuthenticationLive,
 } from "#src/auth/infrastructure/http/authentication.handler.ts";
+import { DrizzleRefreshTokenRepositoryLive } from "#src/auth/infrastructure/database/drizzle-refresh-token.repository.ts";
 import { JoseTokenServiceLive } from "#src/auth/infrastructure/security/jose-token.service.ts";
 import { Argon2PasswordHasherLive } from "#src/auth/infrastructure/security/argon2-password.hasher.ts";
 import { Layer } from "effect";
@@ -13,6 +14,7 @@ const AuthPortsLive = Layer.mergeAll(
   UsersPortsLive,
   Argon2PasswordHasherLive,
   JoseTokenServiceLive,
+  DrizzleRefreshTokenRepositoryLive,
 );
 
 export const AuthLive = AuthHandlersLive.pipe(Layer.provide(AuthPortsLive));

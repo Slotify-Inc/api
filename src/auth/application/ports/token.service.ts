@@ -8,5 +8,7 @@ export class TokenService extends Context.Service<
   {
     readonly issue: (userId: UserId) => Effect.Effect<AccessToken>;
     readonly verify: (token: Redacted.Redacted<string>) => Effect.Effect<UserId, UnauthorizedError>;
+    readonly generateRefreshToken: () => Effect.Effect<Redacted.Redacted<string>>;
+    readonly hashRefreshToken: (token: Redacted.Redacted<string>) => Effect.Effect<string>;
   }
 >()("auth/TokenService") {}

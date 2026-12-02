@@ -12,7 +12,15 @@ import { loginUser } from "#src/auth/application/use-cases/login-user.use-case.t
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
 import { AuthDto } from "#src/auth/infrastructure/http/dtos/responses/auth.dto.ts";
 import type { User } from "#src/users/domain/user.entity.ts";
-import type { AccessToken } from "#src/auth/domain/auth.entity.ts";
+import type { Session } from "#src/auth/domain/auth.entity.ts";
+import type { RefreshTokenRepository } from "#src/auth/application/ports/refresh-token.repository.ts";
+import { endSession } from "#src/auth/application/use-cases/end-session.use-case.ts";
+import { refreshSession } from "#src/auth/application/use-cases/refresh-session.use-case.ts";
+import {
+  clearRefreshTokenCookie,
+  readRefreshTokenCookie,
+  setRefreshTokenCookie,
+} from "#src/auth/infrastructure/http/refresh-token.cookie.ts";
 import { GetUserDto } from "#src/users/infrastructure/http/dtos/responses/get-user.dto.ts";
 import type { UserRepository } from "#src/users/application/ports/user.repository.ts";
 import { Effect } from "effect";
@@ -20,19 +28,36 @@ import { HttpApiBuilder } from "effect/http-api";
 
 const toGetUserDto = (user: User) => new GetUserDto(user);
 
-const toAuthDto = ({ user, token }: { user: User; token: AccessToken }) =>
-  new AuthDto({ user: toGetUserDto(user), token });
+const toAuthDto = Effect.fn("auth.toAuthDto")(function* ({
+  user,
+  session,
+}: {
+  user: User;
+  session: Session;
+}) {
+  yield* setRefreshTokenCookie(session);
+  return new AuthDto({ user: toGetUserDto(user), token: session.accessToken });
+});
 
 export const AuthHandlersLive = HttpApiBuilder.group(Api, "auth", (handlers) =>
   Effect.gen(function* () {
-    const ports = yield* Effect.context<UserRepository | PasswordHasher | TokenService>();
+    const ports = yield* Effect.context<
+      UserRepository | PasswordHasher | TokenService | RefreshTokenRepository
+    >();
     const run = Effect.provideContext(ports);
     return handlers.handleAll({
       register: Effect.fn("auth.register")(function* ({ payload: { password, ...data } }) {
-        return toAuthDto(yield* run(registerUser(data, password)));
+        return yield* toAuthDto(yield* run(registerUser(data, password)));
       }),
       login: Effect.fn("auth.login")(function* ({ payload }) {
-        return toAuthDto(yield* run(loginUser(payload.email, payload.password)));
+        return yield* toAuthDto(yield* run(loginUser(payload.email, payload.password)));
+      }),
+      refresh: Effect.fn("auth.refresh")(function* () {
+        return yield* toAuthDto(yield* run(refreshSession(yield* readRefreshTokenCookie)));
+      }),
+      logout: Effect.fn("auth.logout")(function* () {
+        yield* run(endSession(yield* readRefreshTokenCookie));
+        yield* clearRefreshTokenCookie;
       }),
       changeEmail: Effect.fn("auth.changeEmail")(function* ({ payload }) {
         const actor = yield* CurrentUser;
@@ -40,7 +65,10 @@ export const AuthHandlersLive = HttpApiBuilder.group(Api, "auth", (handlers) =>
       }),
       changePassword: Effect.fn("auth.changePassword")(function* ({ payload }) {
         const actor = yield* CurrentUser;
-        yield* run(changePassword(actor, payload.currentPassword, payload.newPassword));
+        const session = yield* run(
+          changePassword(actor, payload.currentPassword, payload.newPassword),
+        );
+        yield* setRefreshTokenCookie(session);
       }),
       admins: Effect.fn("auth.admins")(function* () {
         const admins = yield* run(getAdmins());

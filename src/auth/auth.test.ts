@@ -1,8 +1,16 @@
 import { PasswordHasher } from "#src/auth/application/ports/password.hasher.ts";
+import { RefreshTokenRepository } from "#src/auth/application/ports/refresh-token.repository.ts";
 import { TokenService } from "#src/auth/application/ports/token.service.ts";
+import { endSession } from "#src/auth/application/use-cases/end-session.use-case.ts";
+import { refreshSession } from "#src/auth/application/use-cases/refresh-session.use-case.ts";
 import { authenticateToken } from "#src/auth/application/use-cases/authenticate-token.use-case.ts";
 import { loginUser } from "#src/auth/application/use-cases/login-user.use-case.ts";
-import { AccessToken } from "#src/auth/domain/auth.entity.ts";
+import {
+  AccessToken,
+  RefreshToken,
+  RefreshTokenFamilyId,
+  RefreshTokenId,
+} from "#src/auth/domain/auth.entity.ts";
 import { UnauthorizedError } from "#src/auth/domain/auth.errors.ts";
 import {
   AdminAuthenticationLive,
@@ -36,7 +44,8 @@ import {
 import { EmailTakenError, UserNotFoundError } from "#src/users/domain/user.errors.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
-import { DateTime, Effect, Layer, Option, Redacted } from "effect";
+import { DateTime, Duration, Effect, Layer, Option, Redacted } from "effect";
+import { TestClock } from "effect/testing";
 
 // Faux hacheur : rapide et lisible. On teste la logique des cas d'usage, pas Argon2.
 const FakePasswordHasher = Layer.succeed(
@@ -125,10 +134,56 @@ const FakeTokenService = Layer.succeed(
         ? Effect.succeed(UserId.make(value.slice("token:".length)))
         : Effect.fail(new UnauthorizedError({ message: "Invalid or expired token" }));
     },
+    generateRefreshToken: () => Effect.sync(() => Redacted.make(`refresh:${crypto.randomUUID()}`)),
+    hashRefreshToken: (token) => Effect.succeed(`hash:${Redacted.value(token)}`),
   }),
 );
 
-const TestLayer = Layer.mergeAll(InMemoryUserRepository, FakePasswordHasher, FakeTokenService);
+const InMemoryRefreshTokenRepository = Layer.effect(
+  RefreshTokenRepository,
+  Effect.sync(() => {
+    const store = new Map<string, { token: RefreshToken; hash: string }>();
+    const revokeIf = (id: string) => {
+      const entry = store.get(id);
+      if (!entry || entry.token.revoked) return false;
+      store.set(id, { ...entry, token: new RefreshToken({ ...entry.token, revoked: true }) });
+      return true;
+    };
+    const revokeWhere = (match: (token: RefreshToken) => boolean) =>
+      Effect.sync(() => {
+        for (const { token } of store.values()) if (match(token)) revokeIf(token.id);
+      });
+    return RefreshTokenRepository.of({
+      create: (data) =>
+        Effect.sync(() => {
+          const token = new RefreshToken({
+            id: RefreshTokenId.make(crypto.randomUUID()),
+            userId: data.userId,
+            familyId: data.familyId ?? RefreshTokenFamilyId.make(crypto.randomUUID()),
+            expiresAt: data.expiresAt,
+            revoked: false,
+          });
+          store.set(token.id, { token, hash: data.tokenHash });
+          return token;
+        }),
+      findByHash: (hash) =>
+        Effect.sync(() =>
+          Option.fromNullishOr([...store.values()].find((entry) => entry.hash === hash)?.token),
+        ),
+      revoke: (id) => Effect.sync(() => revokeIf(id)),
+      revokeFamily: (familyId) => revokeWhere((token) => token.familyId === familyId),
+      revokeAllForUser: (userId) => revokeWhere((token) => token.userId === userId),
+      deleteExpired: () => Effect.void,
+    });
+  }),
+);
+
+const TestLayer = Layer.mergeAll(
+  InMemoryUserRepository,
+  FakePasswordHasher,
+  FakeTokenService,
+  InMemoryRefreshTokenRepository,
+);
 
 const password = Redacted.make("correct horse battery");
 
@@ -143,7 +198,9 @@ describe("auth use cases", () => {
   it.effect("authenticates a registered user", () =>
     Effect.gen(function* () {
       const registered = yield* registerUser(alice, password);
-      const registeredUser = yield* authenticateToken(Redacted.make(registered.token.accessToken));
+      const registeredUser = yield* authenticateToken(
+        Redacted.make(registered.session.accessToken.accessToken),
+      );
       const user = yield* authenticateUser(alice.email, password);
       expect(user.id).toBe(registeredUser.id);
     }).pipe(Effect.provide(TestLayer)),
@@ -171,10 +228,10 @@ describe("auth use cases", () => {
   it.effect("logs in and resolves the user from the issued token", () =>
     Effect.gen(function* () {
       const registered = yield* registerUser(alice, password);
-      const { token } = yield* loginUser(alice.email, password);
-      const { accessToken } = token;
+      const { session } = yield* loginUser(alice.email, password);
+      const { accessToken } = session.accessToken;
       const user = yield* authenticateToken(Redacted.make(accessToken));
-      expect(accessToken).toBe(registered.token.accessToken);
+      expect(accessToken).toBe(registered.session.accessToken.accessToken);
       expect(user.email).toBe(alice.email);
     }).pipe(Effect.provide(TestLayer)),
   );
@@ -188,6 +245,54 @@ describe("auth use cases", () => {
         authenticateToken(Redacted.make(`token:${crypto.randomUUID()}`)),
       );
       expect([login._tag, garbage._tag, ghost._tag]).toEqual(Array(3).fill("UnauthorizedError"));
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("sessions", () => {
+  it.effect("rotates the refresh token and revokes the session when an old one is reused", () =>
+    Effect.gen(function* () {
+      yield* registerUser(alice, password);
+      const { session } = yield* loginUser(alice.email, password);
+      const refreshed = yield* refreshSession(session.refreshToken);
+      expect(refreshed.user.email).toBe(alice.email);
+      expect(Redacted.value(refreshed.session.refreshToken)).not.toBe(
+        Redacted.value(session.refreshToken),
+      );
+      const reused = yield* Effect.flip(refreshSession(session.refreshToken));
+      const revoked = yield* Effect.flip(refreshSession(refreshed.session.refreshToken));
+      expect([reused._tag, revoked._tag]).toEqual(["UnauthorizedError", "UnauthorizedError"]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("refuses an unknown or expired refresh token", () =>
+    Effect.gen(function* () {
+      const { session } = yield* registerUser(alice, password);
+      const unknown = yield* Effect.flip(refreshSession(Redacted.make("refresh:unknown")));
+      yield* TestClock.adjust(Duration.days(31));
+      const expired = yield* Effect.flip(refreshSession(session.refreshToken));
+      expect([unknown._tag, expired._tag]).toEqual(["UnauthorizedError", "UnauthorizedError"]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("logout revokes the session and ignores an unknown token", () =>
+    Effect.gen(function* () {
+      const { session } = yield* registerUser(alice, password);
+      yield* endSession(session.refreshToken);
+      yield* endSession(Redacted.make("refresh:unknown"));
+      expect((yield* Effect.flip(refreshSession(session.refreshToken)))._tag).toBe(
+        "UnauthorizedError",
+      );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("changing the password revokes the other sessions and starts a new one", () =>
+    Effect.gen(function* () {
+      const { user, session } = yield* registerUser(alice, password);
+      const fresh = yield* changePassword(user, password, Redacted.make("another long password"));
+      const old = yield* Effect.flip(refreshSession(session.refreshToken));
+      expect(old._tag).toBe("UnauthorizedError");
+      expect((yield* refreshSession(fresh.refreshToken)).user.id).toBe(user.id);
     }).pipe(Effect.provide(TestLayer)),
   );
 });
@@ -279,7 +384,7 @@ describe("authentication middlewares", () => {
 
   it.effect("Auth lets any user through, AdminAuth only admins", () =>
     Effect.gen(function* () {
-      const { token } = yield* registerUser(alice, password);
+      const { accessToken: token } = (yield* registerUser(alice, password)).session;
       const auth = yield* Effect.service(Auth);
       const adminAuth = yield* Effect.service(AdminAuth);
       const authenticated = yield* run(auth.bearer(handler as never, options(token.accessToken)));
@@ -293,7 +398,7 @@ describe("authentication middlewares", () => {
 
   it.effect("OptionalAuth: none without token, the user with a token, 401 with a bad token", () =>
     Effect.gen(function* () {
-      const { token } = yield* registerUser(alice, password);
+      const { accessToken: token } = (yield* registerUser(alice, password)).session;
       const optionalAuth = yield* Effect.service(OptionalAuth);
       const maybeEmail = Effect.map(Effect.service(MaybeCurrentUser), (user) =>
         Option.getOrNull(Option.map(user, (u) => u.email)),

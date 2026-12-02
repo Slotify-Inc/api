@@ -279,14 +279,15 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
 
 ### Authentification
 
-- JWT Bearer HS256 (`jose`), access token seul, 1 h. `POST /auth/register` et `POST /auth/login` renvoient `{ user, token: { accessToken, tokenType, expiresIn } }`.
+- JWT Bearer HS256 (`jose`), access token de 15 min. `POST /auth/register`, `POST /auth/login` et `POST /auth/refresh` renvoient `{ user, token: { accessToken, tokenType, expiresIn } }` et posent le refresh token dans un cookie `slotify_refresh_token` (httpOnly, Secure, SameSite=Strict, `Path=/api/v1/auth`, 30 jours ; `refresh-token.cookie.ts`).
+- Refresh token : 32 octets aléatoires, seul son SHA-256 est stocké (`refresh_tokens`, port `RefreshTokenRepository`). Chaque `refresh` le révoque et en émet un nouveau dans la même famille (rotation) ; réutiliser un token déjà révoqué révoque toute la famille (vol présumé). `POST /auth/logout` révoque la famille et efface le cookie ; changer de mot de passe révoque toutes les sessions de l'utilisateur et en ouvre une nouvelle. Les tokens expirés sont purgés à chaque login.
 - Middlewares (`auth/infrastructure/http/authentication.middleware.ts`) :
   - `Auth` : utilisateur connecté, fournit `CurrentUser` (401 sinon).
   - `AdminAuth` : connecté **et** `role === "admin"`, fournit `CurrentUser` (401 / 403). Vérifie le token lui-même : à utiliser seul, pas en plus d'`Auth`.
   - `OptionalAuth` : fournit `MaybeCurrentUser` (`Option<User>`) ; sans token → anonyme, token invalide → 401.
 - Les middlewares capturent `UserRepository | TokenService` à la construction et appellent `authenticateToken` (vérifie le JWT puis recharge l'utilisateur).
 - Mots de passe : Argon2id via le port `PasswordHasher`. `verify` prend un `Option` de hash et vérifie contre un hash factice si l'utilisateur est inconnu (pas de fuite par timing).
-- Pas de refresh token ni de révocation.
+- Un access token reste valide jusqu'à son expiration même après un logout (pas de liste de révocation) : d'où sa durée courte.
 
 ### Layers (composition)
 

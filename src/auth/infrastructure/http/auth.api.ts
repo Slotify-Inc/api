@@ -22,12 +22,26 @@ export class AuthApi extends HttpApiGroup.make("auth")
       payload: RegisterDto,
       success: AuthDto,
       error: EmailTakenError,
-    }).annotate(OpenApi.Summary, "Register"),
+    })
+      .annotate(OpenApi.Summary, "Register")
+      .annotate(OpenApi.Description, "Sets the refresh token in an httpOnly cookie."),
     HttpApiEndpoint.post("login", "/login", {
       payload: LoginDto,
       success: AuthDto,
       error: UnauthorizedError,
-    }).annotate(OpenApi.Summary, "Login"),
+    })
+      .annotate(OpenApi.Summary, "Login")
+      .annotate(OpenApi.Description, "Sets the refresh token in an httpOnly cookie."),
+    HttpApiEndpoint.post("refresh", "/refresh", {
+      success: AuthDto,
+      error: UnauthorizedError,
+    })
+      .annotate(OpenApi.Summary, "Refresh the session")
+      .annotate(
+        OpenApi.Description,
+        "Rotates the refresh token cookie and returns a new access token. Reusing a rotated token revokes the whole session.",
+      ),
+    HttpApiEndpoint.post("logout", "/logout").annotate(OpenApi.Summary, "Logout"),
     HttpApiEndpoint.patch("changeEmail", "/me/email", {
       payload: ChangeEmailDto,
       success: GetUserDto,
@@ -40,7 +54,8 @@ export class AuthApi extends HttpApiGroup.make("auth")
       error: [IncorrectPasswordError, UserNotFoundError],
     })
       .middleware(Auth)
-      .annotate(OpenApi.Summary, "Change the current user's password"),
+      .annotate(OpenApi.Summary, "Change the current user's password")
+      .annotate(OpenApi.Description, "Revokes every session of the user and starts a new one."),
     HttpApiEndpoint.get("admins", "/admins", {
       success: Schema.Array(GetUserDto),
     })
