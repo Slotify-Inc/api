@@ -5,3 +5,9 @@ export class EmailTakenError extends Schema.TaggedError<EmailTakenError>()(
   { message: Schema.String },
   { httpApiStatus: 409 },
 ) {}
+
+export class UserNotFoundError extends Schema.TaggedError<UserNotFoundError>()(
+  "UserNotFoundError",
+  { message: Schema.String },
+  { httpApiStatus: 404 },
+) {}

@@ -30,15 +30,9 @@ type Interval = { readonly start: number; readonly end: number };
 const toTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-export const intersectHours = (a: readonly TimeRange[], b: readonly TimeRange[]): Interval[] =>
-  a
-    .flatMap((x) =>
-      b.map((y) => ({
-        start: Math.max(toMinutes(x.start), toMinutes(y.start)),
-        end: Math.min(toMinutes(x.end), toMinutes(y.end)),
-      })),
-    )
-    .filter((range) => range.start < range.end)
+const toIntervals = (ranges: readonly TimeRange[]): Interval[] =>
+  ranges
+    .map((range) => ({ start: toMinutes(range.start), end: toMinutes(range.end) }))
     .sort((x, y) => x.start - y.start);
 
 export const weekdayIndex = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -93,7 +87,7 @@ export const computeSlots = (input: {
     if (!employee.active || !employee.serviceIds.includes(input.serviceId)) continue;
     const own = employee.openingHours ?? input.openingHours;
     const busy = input.busy.filter((period) => period.employeeId === employee.id);
-    for (const range of intersectHours(input.openingHours[weekday]!, own[weekday]!)) {
+    for (const range of toIntervals(own[weekday]!)) {
       for (let t = range.start; t + input.durationMinutes <= range.end; t += input.slotInterval) {
         const start = localToUtc(input.date, t, input.timezone);
         if (Option.isNone(start) || DateTime.isLessThan(start.value, input.now)) continue;

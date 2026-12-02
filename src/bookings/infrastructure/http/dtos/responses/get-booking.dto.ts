@@ -6,6 +6,7 @@ export class GetBookingDto extends Schema.Class<GetBookingDto>("GetBookingDto")(
   employeeId: Booking.fields.employeeId,
   kind: Booking.fields.kind,
   serviceId: Booking.fields.serviceId,
+  customerId: Booking.fields.customerId,
   customerName: Booking.fields.customerName,
   customerPhone: Booking.fields.customerPhone,
   note: Booking.fields.note,

@@ -10,6 +10,8 @@ export class UserRepository extends Context.Service<
       passwordHash: Redacted.Redacted<string>,
     ) => Effect.Effect<User, EmailTakenError>;
     readonly findById: (id: UserId) => Effect.Effect<Option.Option<User>>;
+    readonly findByIds: (ids: readonly UserId[]) => Effect.Effect<User[]>;
+    readonly findIdsMatching: (search: string, limit: number) => Effect.Effect<UserId[]>;
     readonly findCredentials: (email: string) => Effect.Effect<Option.Option<UserCredentials>>;
   }
 >()("users/UserRepository") {}

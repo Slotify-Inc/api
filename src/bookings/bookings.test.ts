@@ -5,8 +5,20 @@ import { deleteBooking } from "#src/bookings/application/use-cases/delete-bookin
 import { updateAppointment } from "#src/bookings/application/use-cases/update-appointment.use-case.ts";
 import { updateBlock } from "#src/bookings/application/use-cases/update-block.use-case.ts";
 import { getBookings } from "#src/bookings/application/use-cases/get-bookings.use-case.ts";
+import { getCustomers } from "#src/bookings/application/use-cases/get-customers.use-case.ts";
+import { updateCustomer } from "#src/bookings/application/use-cases/update-customer.use-case.ts";
 import { Booking, BookingId } from "#src/bookings/domain/booking.entity.ts";
-import { BookingConflictError, BookingNotFoundError } from "#src/bookings/domain/booking.errors.ts";
+import {
+  BookingConflictError,
+  BookingNotFoundError,
+  CustomerNotFoundError,
+} from "#src/bookings/domain/booking.errors.ts";
+import {
+  Customer,
+  CustomerKey,
+  type CustomerSearch,
+  type CustomerUpdate,
+} from "#src/bookings/domain/customer.entity.ts";
 import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import { DEFAULT_BUSINESS_SETTINGS } from "#src/businesses/domain/business-settings.ts";
 import { Business, BusinessId } from "#src/businesses/domain/business.entity.ts";
@@ -14,8 +26,10 @@ import { CatalogRepository } from "#src/catalog/application/ports/catalog.reposi
 import { Service, ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
 import { Employee, EmployeeId } from "#src/employees/domain/employee.entity.ts";
+import { UserRepository } from "#src/users/application/ports/user.repository.ts";
+import { Email, PhoneNumber, User, UserId } from "#src/users/domain/user.entity.ts";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer } from "effect";
+import { DateTime, Effect, Layer, Option } from "effect";
 
 const BUSINESS_ID = BusinessId.make(crypto.randomUUID());
 const SERVICE_ID = ServiceId.make(crypto.randomUUID());
@@ -39,6 +53,16 @@ const employee = (name: string, position: number) =>
 const lea = employee("Léa", 0);
 const sam = employee("Sam", 1);
 const newcomer = new Employee({ ...employee("Noé", 2), serviceIds: [] });
+
+const customer = new User({
+  id: UserId.make(crypto.randomUUID()),
+  email: Email.make("ines@example.com"),
+  firstName: "Inès",
+  lastName: "Martin",
+  phoneNumber: PhoneNumber.make("0612345678"),
+  role: "user",
+  createdAt: LONG_AGO,
+});
 
 const InMemoryBookingRepository = Layer.effect(
   BookingRepository,
@@ -94,6 +118,8 @@ const InMemoryBookingRepository = Layer.effect(
         store.get(id)?.businessId === businessId
           ? Effect.sync(() => void store.delete(id))
           : Effect.fail(new BookingNotFoundError({ message: "Booking not found" })),
+      findCustomers: () => Effect.die("unused"),
+      updateCustomer: () => Effect.die("unused"),
     });
   }),
 );
@@ -163,6 +189,23 @@ const TestLayer = Layer.mergeAll(
   ),
 );
 
+const TestLayerWithUsers = Layer.mergeAll(
+  TestLayer,
+  Layer.succeed(
+    UserRepository,
+    UserRepository.of({
+      findById: (id) => Effect.succeed(id === customer.id ? Option.some(customer) : Option.none()),
+      findByIds: (ids) => Effect.succeed(ids.includes(customer.id) ? [customer] : []),
+      findIdsMatching: (search) =>
+        Effect.succeed(
+          customer.firstName.toLowerCase().includes(search.toLowerCase()) ? [customer.id] : [],
+        ),
+      create: () => Effect.die("unused"),
+      findCredentials: () => Effect.die("unused"),
+    }),
+  ),
+);
+
 const appointment = { serviceId: SERVICE_ID, date: MONDAY, time: "10:00", customerName: "Inès" };
 
 describe("createAppointment", () => {
@@ -177,7 +220,7 @@ describe("createAppointment", () => {
         null,
         "",
       ]);
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("assigns the first free employee when none is chosen", () =>
@@ -187,7 +230,7 @@ describe("createAppointment", () => {
       const third = yield* Effect.flip(createAppointment(BUSINESS_ID, appointment));
       expect([first.employeeId, second.employeeId]).toEqual([lea.id, sam.id]);
       expect(third._tag).toBe("BookingConflictError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("rejects an overlap for the same employee", () =>
@@ -197,7 +240,7 @@ describe("createAppointment", () => {
         createAppointment(BUSINESS_ID, { ...appointment, time: "10:30", employeeId: lea.id }),
       );
       expect(error._tag).toBe("BookingConflictError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("fails on an unknown service or employee, or a local time that does not exist", () =>
@@ -227,7 +270,25 @@ describe("createAppointment", () => {
         "EmployeeNotFoundError",
         "InvalidBookingTimeError",
       ]);
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+
+  it.effect("links a customer account, and rejects an unknown one", () =>
+    Effect.gen(function* () {
+      const booking = yield* createAppointment(BUSINESS_ID, {
+        ...appointment,
+        customerId: customer.id,
+      });
+      expect(booking.customerId).toBe(customer.id);
+      const error = yield* Effect.flip(
+        createAppointment(BUSINESS_ID, {
+          ...appointment,
+          time: "11:00",
+          customerId: UserId.make(crypto.randomUUID()),
+        }),
+      );
+      expect(error._tag).toBe("UserNotFoundError");
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("refuses an employee who does not offer the service", () =>
@@ -236,7 +297,7 @@ describe("createAppointment", () => {
         createAppointment(BUSINESS_ID, { ...appointment, employeeId: newcomer.id }),
       );
       expect(error._tag).toBe("ServiceNotOfferedError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 });
 
@@ -251,7 +312,7 @@ describe("createBlock", () => {
         createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id }),
       );
       expect(error._tag).toBe("BookingConflictError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("rejects a half-open or inverted range, and an unknown employee", () =>
@@ -278,7 +339,7 @@ describe("createBlock", () => {
         "InvalidBookingTimeError",
         "EmployeeNotFoundError",
       ]);
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 });
 
@@ -296,7 +357,7 @@ describe("getBookings and deleteBooking", () => {
       yield* deleteBooking(BUSINESS_ID, booking.id);
       const error = yield* Effect.flip(deleteBooking(BUSINESS_ID, booking.id));
       expect(error._tag).toBe("BookingNotFoundError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("rejects an inverted or too long range", () =>
@@ -311,7 +372,7 @@ describe("getBookings and deleteBooking", () => {
         "InvalidBookingTimeError",
         "InvalidBookingTimeError",
       ]);
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 });
 
@@ -331,7 +392,7 @@ describe("updateAppointment and updateBlock", () => {
         updateBlock(BUSINESS_ID, booking.id, { employeeId: sam.id, date: MONDAY }),
       );
       expect(wrongKind._tag).toBe("BookingNotFoundError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 
   it.effect("blocks a range of whole days, and rejects an inverted one", () =>
@@ -347,6 +408,84 @@ describe("updateAppointment and updateBlock", () => {
         createBlock(BUSINESS_ID, { employeeId: sam.id, date: MONDAY, endDate: "2099-12-13" }),
       );
       expect(inverted._tag).toBe("InvalidBookingTimeError");
-    }).pipe(Effect.provide(TestLayer)),
+    }).pipe(Effect.provide(TestLayerWithUsers)),
   );
+});
+
+const CustomerTestLayer = (calls: { search?: CustomerSearch; update?: CustomerUpdate }) =>
+  Layer.mergeAll(
+    TestLayerWithUsers,
+    Layer.succeed(
+      BookingRepository,
+      BookingRepository.of({
+        findBetween: () => Effect.die("unused"),
+        create: () => Effect.die("unused"),
+        update: () => Effect.die("unused"),
+        delete: () => Effect.die("unused"),
+        findCustomers: (_, query) =>
+          Effect.sync(() => {
+            calls.search = query;
+            const entry = (key: string, userId: UserId | null, phone: string | null) =>
+              new Customer({
+                key: CustomerKey.make(key),
+                userId,
+                name: "Inès",
+                phone,
+                email: null,
+                appointmentCount: 1,
+                lastAppointmentAt: null,
+                nextAppointmentAt: null,
+              });
+            return {
+              total: 2,
+              items: [entry(`u:${customer.id}`, customer.id, null), entry("n:inès", null, null)],
+            };
+          }),
+        updateCustomer: (_, key, data) =>
+          key === CustomerKey.make("n:inès")
+            ? Effect.sync(() => void (calls.update = data))
+            : Effect.fail(new CustomerNotFoundError({ message: "Customer not found" })),
+      }),
+    ),
+  );
+
+describe("customers", () => {
+  it.effect("searches the matching accounts too, and fills in their email and phone", () => {
+    const calls: { search?: CustomerSearch } = {};
+    return Effect.gen(function* () {
+      const page = yield* getCustomers(BUSINESS_ID, {
+        search: "  inès ",
+        accountsOnly: false,
+        page: 1,
+      });
+      expect(calls.search).toEqual({
+        search: "inès",
+        accountsOnly: false,
+        page: 1,
+        matchingUserIds: [customer.id],
+      });
+      expect(page.items.map((item) => [item.email, item.phone])).toEqual([
+        [customer.email, customer.phoneNumber],
+        [null, null],
+      ]);
+    }).pipe(Effect.provide(CustomerTestLayer(calls)));
+  });
+
+  it.effect("stores an empty phone as none, and fails on an unknown customer", () => {
+    const calls: { update?: CustomerUpdate } = {};
+    return Effect.gen(function* () {
+      yield* updateCustomer(BUSINESS_ID, CustomerKey.make("n:inès"), {
+        customerName: "Inès Martin",
+        customerPhone: "  ",
+      });
+      expect(calls.update).toEqual({ customerName: "Inès Martin", customerPhone: null });
+      const missing = yield* Effect.flip(
+        updateCustomer(BUSINESS_ID, CustomerKey.make("n:nobody"), {
+          customerName: "X",
+          customerPhone: null,
+        }),
+      );
+      expect(missing._tag).toBe("CustomerNotFoundError");
+    }).pipe(Effect.provide(CustomerTestLayer(calls)));
+  });
 });

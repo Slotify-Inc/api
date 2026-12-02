@@ -23,3 +23,9 @@ export class ServiceNotOfferedError extends Schema.TaggedError<ServiceNotOffered
   { message: Schema.String },
   { httpApiStatus: 400 },
 ) {}
+
+export class CustomerNotFoundError extends Schema.TaggedError<CustomerNotFoundError>()(
+  "CustomerNotFoundError",
+  { message: Schema.String },
+  { httpApiStatus: 404 },
+) {}

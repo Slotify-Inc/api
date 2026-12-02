@@ -14,7 +14,7 @@ import {
   usersTable,
   type UserRow,
 } from "#src/users/infrastructure/database/users.table.ts";
-import { eq } from "drizzle-orm";
+import { eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer, Option, Redacted } from "effect";
 
 const toUser = (row: UserRow): User =>
@@ -69,6 +69,39 @@ export const DrizzleUserRepositoryLive = Layer.effect(
       return Option.fromNullishOr(rows[0]).pipe(Option.map(toUser));
     });
 
+    const findByIds = Effect.fn("UserRepository.findByIds")(function* (ids: readonly UserId[]) {
+      if (ids.length === 0) return [];
+      const rows = yield* db
+        .select()
+        .from(usersTable)
+        .where(inArray(usersTable.id, [...ids]))
+        .pipe(Effect.orDie);
+      return rows.map(toUser);
+    });
+
+    const findIdsMatching = Effect.fn("UserRepository.findIdsMatching")(function* (
+      search: string,
+      limit: number,
+    ) {
+      const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+      const digits = search.replace(/\D/g, "");
+      const rows = yield* db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(
+          or(
+            ilike(usersTable.email, pattern),
+            ilike(sql`${usersTable.firstName} || ' ' || ${usersTable.lastName}`, pattern),
+            digits.length >= 2
+              ? sql`regexp_replace(${usersTable.phoneNumber}, '\\D', '', 'g') like ${`%${digits}%`}`
+              : undefined,
+          ),
+        )
+        .limit(limit)
+        .pipe(Effect.orDie);
+      return rows.map((row) => UserId.make(row.id));
+    });
+
     const findCredentials = Effect.fn("UserRepository.findCredentials")(function* (email: string) {
       const rows = yield* db
         .select()
@@ -83,6 +116,6 @@ export const DrizzleUserRepositoryLive = Layer.effect(
       );
     });
 
-    return UserRepository.of({ create, findById, findCredentials });
+    return UserRepository.of({ create, findById, findByIds, findIdsMatching, findCredentials });
   }),
 );

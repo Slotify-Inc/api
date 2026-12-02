@@ -7,7 +7,18 @@ import {
   type BookingKind,
   type CreateBooking,
 } from "#src/bookings/domain/booking.entity.ts";
-import { BookingConflictError, BookingNotFoundError } from "#src/bookings/domain/booking.errors.ts";
+import {
+  BookingConflictError,
+  BookingNotFoundError,
+  CustomerNotFoundError,
+} from "#src/bookings/domain/booking.errors.ts";
+import {
+  CUSTOMERS_PAGE_SIZE,
+  Customer,
+  CustomerKey,
+  type CustomerSearch,
+  type CustomerUpdate,
+} from "#src/bookings/domain/customer.entity.ts";
 import {
   BOOKINGS_NO_OVERLAP_CONSTRAINT,
   type BookingRow,
@@ -16,7 +27,8 @@ import {
 import { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { EmployeeId } from "#src/employees/domain/employee.entity.ts";
-import { and, asc, eq, gt, lt } from "drizzle-orm";
+import { UserId } from "#src/users/domain/user.entity.ts";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
 
 const toBooking = (row: BookingRow): Booking =>
@@ -26,6 +38,7 @@ const toBooking = (row: BookingRow): Booking =>
     employeeId: EmployeeId.make(row.employeeId),
     kind: row.kind,
     serviceId: row.serviceId === null ? null : ServiceId.make(row.serviceId),
+    customerId: row.customerId === null ? null : UserId.make(row.customerId),
     customerName: row.customerName,
     customerPhone: row.customerPhone,
     note: row.note,
@@ -34,6 +47,17 @@ const toBooking = (row: BookingRow): Booking =>
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
+
+const phoneDigits = sql`regexp_replace(coalesce(${bookingsTable.customerPhone}, ''), '\\D', '', 'g')`;
+
+const customerKey = sql<string>`case
+  when ${bookingsTable.customerId} is not null then 'u:' || ${bookingsTable.customerId}
+  when ${phoneDigits} <> '' then 'p:' || ${phoneDigits}
+  else 'n:' || lower(trim(coalesce(${bookingsTable.customerName}, '')))
+end`;
+
+const toDateTime = (value: Date | string | null) =>
+  value === null ? null : DateTime.fromDateUnsafe(new Date(value));
 
 export const DrizzleBookingRepositoryLive = Layer.effect(
   BookingRepository,
@@ -124,6 +148,100 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
         return yield* new BookingNotFoundError({ message: "Booking not found" });
     });
 
-    return BookingRepository.of({ findBetween, create, update, delete: remove });
+    const findCustomers = Effect.fn("BookingRepository.findCustomers")(function* (
+      businessId: BusinessId,
+      query: CustomerSearch,
+    ) {
+      const pattern =
+        query.search === undefined ? undefined : `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
+      const digits = query.search?.replace(/\D/g, "") ?? "";
+      const rows = yield* db
+        .select({
+          key: customerKey,
+          userId: sql<string | null>`(array_agg(${bookingsTable.customerId}))[1]`,
+          name: sql<string>`coalesce((array_agg(${bookingsTable.customerName} order by ${bookingsTable.startsAt} desc))[1], '')`,
+          phone: sql<
+            string | null
+          >`(array_agg(${bookingsTable.customerPhone} order by ${bookingsTable.startsAt} desc) filter (where ${bookingsTable.customerPhone} <> ''))[1]`,
+          appointmentCount: sql<number>`count(*)::int`,
+          lastAppointmentAt: sql<
+            Date | string | null
+          >`max(${bookingsTable.startsAt}) filter (where ${bookingsTable.startsAt} <= now())`,
+          nextAppointmentAt: sql<
+            Date | string | null
+          >`min(${bookingsTable.startsAt}) filter (where ${bookingsTable.startsAt} > now())`,
+          total: sql<number>`(count(*) over ())::int`,
+        })
+        .from(bookingsTable)
+        .where(
+          and(
+            eq(bookingsTable.businessId, businessId),
+            eq(bookingsTable.kind, "appointment"),
+            query.accountsOnly ? isNotNull(bookingsTable.customerId) : undefined,
+          ),
+        )
+        .groupBy(sql`1`)
+        .having(
+          pattern === undefined
+            ? undefined
+            : sql`bool_or(${bookingsTable.customerName} ilike ${pattern}${
+                digits.length >= 2 ? sql` or ${phoneDigits} like ${`%${digits}%`}` : sql``
+              }${
+                query.matchingUserIds.length > 0
+                  ? sql` or ${inArray(bookingsTable.customerId, [...query.matchingUserIds])}`
+                  : sql``
+              })`,
+        )
+        .orderBy(desc(sql`max(${bookingsTable.startsAt})`), asc(sql`1`))
+        .limit(CUSTOMERS_PAGE_SIZE)
+        .offset((query.page - 1) * CUSTOMERS_PAGE_SIZE)
+        .pipe(Effect.orDie);
+      return {
+        total: rows[0]?.total ?? 0,
+        items: rows.map(
+          (row) =>
+            new Customer({
+              key: CustomerKey.make(row.key),
+              userId: row.userId === null ? null : UserId.make(row.userId),
+              name: row.name,
+              phone: row.phone,
+              email: null,
+              appointmentCount: row.appointmentCount,
+              lastAppointmentAt: toDateTime(row.lastAppointmentAt),
+              nextAppointmentAt: toDateTime(row.nextAppointmentAt),
+            }),
+        ),
+      };
+    });
+
+    const updateCustomer = Effect.fn("BookingRepository.updateCustomer")(function* (
+      businessId: BusinessId,
+      key: CustomerKey,
+      data: CustomerUpdate,
+    ) {
+      const rows = yield* db
+        .update(bookingsTable)
+        .set(data)
+        .where(
+          and(
+            eq(bookingsTable.businessId, businessId),
+            eq(bookingsTable.kind, "appointment"),
+            sql`${customerKey} = ${key}`,
+          ),
+        )
+        .returning({ id: bookingsTable.id })
+        .pipe(Effect.orDie);
+      if (rows.length === 0)
+        return yield* new CustomerNotFoundError({ message: "Customer not found" });
+    });
+
+    return BookingRepository.of({
+      findBetween,
+      create,
+      update,
+      delete: remove,
+      findCustomers,
+      updateCustomer,
+    });
   }),
 );

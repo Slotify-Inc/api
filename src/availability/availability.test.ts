@@ -81,9 +81,15 @@ describe("computeSlots", () => {
     expect(slots([employee("Léa")], { date: SUNDAY })).toEqual([]);
   });
 
-  it("keeps only the hours where both the business and the employee work", () => {
-    const own = everyDay("11:00", "15:00");
-    expect(times(slots([employee("Léa", { openingHours: own })]))).toEqual(["11:00", "14:00"]);
+  it("uses the employee's own hours, even outside the business hours", () => {
+    const own = everyDay("05:00", "08:00");
+    expect(times(slots([employee("Léa", { openingHours: own })]))).toEqual([
+      "05:00",
+      "05:30",
+      "06:00",
+      "06:30",
+      "07:00",
+    ]);
   });
 
   it("skips inactive employees and those who do not perform the service", () => {
@@ -232,6 +238,8 @@ const TestLayer = Layer.mergeAll(
       create: () => Effect.die("unused"),
       update: () => Effect.die("unused"),
       delete: () => Effect.die("unused"),
+      findCustomers: () => Effect.die("unused"),
+      updateCustomer: () => Effect.die("unused"),
     }),
   ),
   Layer.succeed(

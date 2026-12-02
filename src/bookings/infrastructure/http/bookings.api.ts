@@ -4,17 +4,22 @@ import { BookingId } from "#src/bookings/domain/booking.entity.ts";
 import {
   BookingConflictError,
   BookingNotFoundError,
+  CustomerNotFoundError,
   InvalidBookingTimeError,
   ServiceNotOfferedError,
 } from "#src/bookings/domain/booking.errors.ts";
+import { CustomerKey } from "#src/bookings/domain/customer.entity.ts";
 import { CreateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/create-appointment.dto.ts";
 import { CreateBlockDto } from "#src/bookings/infrastructure/http/dtos/requests/create-block.dto.ts";
 import { UpdateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/update-appointment.dto.ts";
+import { UpdateCustomerDto } from "#src/bookings/infrastructure/http/dtos/requests/update-customer.dto.ts";
+import { GetCustomerPageDto } from "#src/bookings/infrastructure/http/dtos/responses/get-customer.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
 import { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { BusinessNotFoundError } from "#src/businesses/domain/business.errors.ts";
 import { ServiceNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
 import { EmployeeNotFoundError } from "#src/employees/domain/employee.errors.ts";
+import { UserNotFoundError } from "#src/users/domain/user.errors.ts";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
@@ -47,6 +52,7 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
         BookingConflictError,
         InvalidBookingTimeError,
         ServiceNotOfferedError,
+        UserNotFoundError,
       ],
     })
       .middleware(AdminAuth)
@@ -82,6 +88,7 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
         BookingConflictError,
         InvalidBookingTimeError,
         ServiceNotOfferedError,
+        UserNotFoundError,
       ],
     })
       .middleware(AdminAuth)
@@ -100,6 +107,35 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Move or edit a block"),
+    HttpApiEndpoint.get("getCustomers", "/customers", {
+      params: business,
+      query: {
+        search: Schema.optionalKey(
+          Schema.String.check(Schema.isMaxLength(100)).annotate({ examples: ["martin"] }),
+        ),
+        accounts: Schema.optionalKey(Schema.Literal("true")),
+        page: Schema.optionalKey(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+        ),
+      },
+      success: GetCustomerPageDto,
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "List the customers who booked at this business, grouped by account, else phone, else name (20 per page)",
+      ),
+    HttpApiEndpoint.put("updateCustomer", "/customers/:customerKey", {
+      params: { ...business, customerKey: CustomerKey },
+      payload: UpdateCustomerDto,
+      error: [BusinessNotFoundError, CustomerNotFoundError],
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Rename a customer or change their phone on all their appointments at this business",
+      ),
     HttpApiEndpoint.delete("deleteBooking", "/bookings/:bookingId", {
       params: { ...business, bookingId: BookingId },
       error: BookingNotFoundError,

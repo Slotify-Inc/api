@@ -6,11 +6,18 @@ import { deleteBooking } from "#src/bookings/application/use-cases/delete-bookin
 import { updateAppointment } from "#src/bookings/application/use-cases/update-appointment.use-case.ts";
 import { updateBlock } from "#src/bookings/application/use-cases/update-block.use-case.ts";
 import { getBookings } from "#src/bookings/application/use-cases/get-bookings.use-case.ts";
+import { getCustomers } from "#src/bookings/application/use-cases/get-customers.use-case.ts";
+import { updateCustomer } from "#src/bookings/application/use-cases/update-customer.use-case.ts";
 import type { Booking } from "#src/bookings/domain/booking.entity.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import type { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
+import type { UserRepository } from "#src/users/application/ports/user.repository.ts";
+import {
+  GetCustomerDto,
+  GetCustomerPageDto,
+} from "#src/bookings/infrastructure/http/dtos/responses/get-customer.dto.ts";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
@@ -19,7 +26,11 @@ const toGetBookingDto = (booking: Booking) => new GetBookingDto(booking);
 export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handlers) =>
   Effect.gen(function* () {
     const ports = yield* Effect.context<
-      BookingRepository | BusinessRepository | CatalogRepository | EmployeeRepository
+      | BookingRepository
+      | BusinessRepository
+      | CatalogRepository
+      | EmployeeRepository
+      | UserRepository
     >();
     const run = Effect.provideContext(ports);
 
@@ -54,6 +65,30 @@ export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handl
         payload,
       }) {
         return toGetBookingDto(yield* run(updateBlock(businessId, bookingId, payload)));
+      }),
+
+      getCustomers: Effect.fn("bookings.getCustomers")(function* ({
+        params: { businessId },
+        query,
+      }) {
+        const page = yield* run(
+          getCustomers(businessId, {
+            ...(query.search === undefined ? {} : { search: query.search }),
+            accountsOnly: query.accounts === "true",
+            page: query.page ?? 1,
+          }),
+        );
+        return new GetCustomerPageDto({
+          total: page.total,
+          items: page.items.map((customer) => new GetCustomerDto(customer)),
+        });
+      }),
+
+      updateCustomer: Effect.fn("bookings.updateCustomer")(function* ({
+        params: { businessId, customerKey },
+        payload,
+      }) {
+        yield* run(updateCustomer(businessId, customerKey, payload));
       }),
 
       deleteBooking: Effect.fn("bookings.deleteBooking")(function* ({

@@ -67,6 +67,8 @@ const InMemoryUserRepository = Layer.effect(
         Effect.sync(() =>
           Option.fromNullishOr([...store.values()].find((c) => c.user.id === id)?.user),
         ),
+      findByIds: () => Effect.die("unused"),
+      findIdsMatching: () => Effect.die("unused"),
       findCredentials: (email) => Effect.sync(() => Option.fromNullishOr(store.get(email))),
     });
   }),

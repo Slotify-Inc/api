@@ -48,6 +48,7 @@ export const blockBooking = Effect.fn("blockBooking")(function* (
     kind: "block",
     serviceId: null,
     customerName: null,
+    customerId: null,
     customerPhone: null,
     note: data.note ?? "",
     startsAt: startsAt.value,

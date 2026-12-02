@@ -1,6 +1,7 @@
 import { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { EmployeeId } from "#src/employees/domain/employee.entity.ts";
+import { UserId } from "#src/users/domain/user.entity.ts";
 import { Schema } from "effect";
 
 export const BookingId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("BookingId"));
@@ -18,6 +19,7 @@ export class Booking extends Schema.Class<Booking>("Booking")({
   employeeId: EmployeeId,
   kind: BookingKind,
   serviceId: Schema.NullOr(ServiceId),
+  customerId: Schema.NullOr(UserId),
   customerName: Schema.NullOr(CustomerName),
   customerPhone: Schema.NullOr(CustomerPhone),
   note: BookingNote,
@@ -34,6 +36,7 @@ export type NewAppointment = {
   readonly employeeId?: EmployeeId;
   readonly date: string;
   readonly time: string;
+  readonly customerId?: UserId;
   readonly customerName: string;
   readonly customerPhone?: string;
   readonly note?: string;

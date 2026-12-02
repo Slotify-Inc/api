@@ -14,6 +14,8 @@ import { CatalogRepository } from "#src/catalog/application/ports/catalog.reposi
 import { ServiceNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
 import { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
 import { EmployeeNotFoundError } from "#src/employees/domain/employee.errors.ts";
+import { UserRepository } from "#src/users/application/ports/user.repository.ts";
+import { UserNotFoundError } from "#src/users/domain/user.errors.ts";
 import { DateTime, Effect, Option } from "effect";
 
 export const appointmentBooking = Effect.fn("appointmentBooking")(function* (
@@ -25,6 +27,12 @@ export const appointmentBooking = Effect.fn("appointmentBooking")(function* (
   const service = services.find((candidate) => candidate.id === data.serviceId);
   if (service === undefined)
     return yield* new ServiceNotFoundError({ message: "Service not found" });
+
+  if (data.customerId !== undefined) {
+    const customer = yield* (yield* UserRepository).findById(data.customerId);
+    if (Option.isNone(customer))
+      return yield* new UserNotFoundError({ message: "Customer account not found" });
+  }
 
   const startsAt = localToUtc(data.date, toMinutes(data.time), business.timezone);
   if (Option.isNone(startsAt))
@@ -51,6 +59,7 @@ export const appointmentBooking = Effect.fn("appointmentBooking")(function* (
     employeeId,
     kind: "appointment",
     serviceId: service.id,
+    customerId: data.customerId ?? null,
     customerName: data.customerName,
     customerPhone: data.customerPhone ?? null,
     note: data.note ?? "",
