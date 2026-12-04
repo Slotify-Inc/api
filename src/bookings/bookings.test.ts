@@ -10,6 +10,9 @@ import { updateCustomer } from "#src/bookings/application/use-cases/update-custo
 import { cancelPayment } from "#src/bookings/application/use-cases/cancel-payment.use-case.ts";
 import { getAccounting } from "#src/bookings/application/use-cases/get-accounting.use-case.ts";
 import { payBooking } from "#src/bookings/application/use-cases/pay-booking.use-case.ts";
+import { ClosureRepository } from "#src/bookings/application/ports/closure.repository.ts";
+import { closeRegister } from "#src/bookings/application/use-cases/close-register.use-case.ts";
+import { Closure, ClosureId, ClosureTotals } from "#src/bookings/domain/closure.entity.ts";
 import { summarizeAccounting } from "#src/bookings/domain/accounting.ts";
 import { Booking, BookingId, Payment } from "#src/bookings/domain/booking.entity.ts";
 import {
@@ -34,6 +37,7 @@ import { UserRepository } from "#src/users/application/ports/user.repository.ts"
 import { Email, PhoneNumber, User, UserId } from "#src/users/domain/user.entity.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option } from "effect";
+import { TestClock } from "effect/testing";
 
 const BUSINESS_ID = BusinessId.make(crypto.randomUUID());
 const SERVICE_ID = ServiceId.make(crypto.randomUUID());
@@ -145,8 +149,38 @@ const InMemoryBookingRepository = Layer.effect(
   }),
 );
 
+const InMemoryClosureRepository = Layer.effect(
+  ClosureRepository,
+  Effect.sync(() => {
+    const closures: Closure[] = [];
+    const empty = { revenueCents: 0, cashCents: 0, cardCents: 0, checkCents: 0, paidCount: 0 };
+    return ClosureRepository.of({
+      findAll: () => Effect.succeed([...closures].reverse()),
+      lastClosedAt: () => Effect.succeed(Option.fromNullishOr(closures.at(-1)?.closedAt)),
+      pending: () =>
+        Effect.succeed(
+          new ClosureTotals({ ...empty, openedAt: closures.at(-1)?.closedAt ?? null }),
+        ),
+      close: (businessId, closedAt) =>
+        Effect.sync(() => {
+          const closure = new Closure({
+            ...empty,
+            id: ClosureId.make(crypto.randomUUID()),
+            businessId,
+            number: closures.length + 1,
+            openedAt: closures.at(-1)?.closedAt ?? null,
+            closedAt,
+          });
+          closures.push(closure);
+          return closure;
+        }),
+    });
+  }),
+);
+
 const TestLayer = Layer.mergeAll(
   InMemoryBookingRepository,
+  InMemoryClosureRepository,
   Layer.succeed(
     BusinessRepository,
     BusinessRepository.of({
@@ -560,6 +594,39 @@ describe("payBooking and cancelPayment", () => {
         "BookingNotFoundError",
         "BookingNotFoundError",
       ]);
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+});
+
+describe("closeRegister", () => {
+  it.effect("numbers closures and freezes the payments they include", () =>
+    Effect.gen(function* () {
+      const closed = yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id });
+      yield* payBooking(BUSINESS_ID, closed.id, { amountCents: 2000, method: "cash" });
+      const first = yield* closeRegister(BUSINESS_ID);
+      const second = yield* closeRegister(BUSINESS_ID);
+      expect([first.number, second.number]).toEqual([1, 2]);
+      expect(second.openedAt).toEqual(first.closedAt);
+
+      const cancel = yield* Effect.flip(cancelPayment(BUSINESS_ID, closed.id));
+      const correct = yield* Effect.flip(
+        payBooking(BUSINESS_ID, closed.id, { amountCents: 0, method: "card" }),
+      );
+      const remove = yield* Effect.flip(deleteBooking(BUSINESS_ID, closed.id));
+      expect([cancel._tag, correct._tag, remove._tag]).toEqual([
+        "PaymentClosedError",
+        "PaymentClosedError",
+        "BookingPaidError",
+      ]);
+
+      const open = yield* createAppointment(BUSINESS_ID, {
+        ...appointment,
+        employeeId: lea.id,
+        time: "11:00",
+      });
+      yield* TestClock.adjust("1 second");
+      yield* payBooking(BUSINESS_ID, open.id, { amountCents: 1500, method: "card" });
+      expect((yield* cancelPayment(BUSINESS_ID, open.id)).payment).toBeNull();
     }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 });

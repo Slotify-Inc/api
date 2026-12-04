@@ -35,3 +35,9 @@ export class BookingPaidError extends Schema.TaggedError<BookingPaidError>()(
   { message: Schema.String },
   { httpApiStatus: 409 },
 ) {}
+
+export class PaymentClosedError extends Schema.TaggedError<PaymentClosedError>()(
+  "PaymentClosedError",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}

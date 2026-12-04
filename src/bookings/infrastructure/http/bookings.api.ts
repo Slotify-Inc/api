@@ -7,6 +7,7 @@ import {
   BookingPaidError,
   CustomerNotFoundError,
   InvalidBookingTimeError,
+  PaymentClosedError,
   ServiceNotOfferedError,
 } from "#src/bookings/domain/booking.errors.ts";
 import { AccountingYear } from "#src/bookings/domain/accounting.ts";
@@ -19,6 +20,10 @@ import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/respons
 import { UpdateCustomerDto } from "#src/bookings/infrastructure/http/dtos/requests/update-customer.dto.ts";
 import { GetCustomerPageDto } from "#src/bookings/infrastructure/http/dtos/responses/get-customer.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
+import {
+  GetClosureDto,
+  GetClosuresDto,
+} from "#src/bookings/infrastructure/http/dtos/responses/get-closures.dto.ts";
 import { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { BusinessNotFoundError } from "#src/businesses/domain/business.errors.ts";
 import { ServiceNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
@@ -153,17 +158,23 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
       params: { ...business, bookingId: BookingId },
       payload: PayBookingDto,
       success: GetBookingDto,
-      error: BookingNotFoundError,
+      error: [BookingNotFoundError, PaymentClosedError],
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Record or correct how much an appointment was paid, and how"),
+      .annotate(
+        OpenApi.Summary,
+        "Record or correct how much an appointment was paid, and how, until a register closure includes it",
+      ),
     HttpApiEndpoint.delete("cancelPayment", "/bookings/:bookingId/payment", {
       params: { ...business, bookingId: BookingId },
       success: GetBookingDto,
-      error: BookingNotFoundError,
+      error: [BookingNotFoundError, PaymentClosedError],
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Mark an appointment as unpaid again"),
+      .annotate(
+        OpenApi.Summary,
+        "Mark an appointment as unpaid again, until a register closure includes its payment",
+      ),
     HttpApiEndpoint.get("getAccounting", "/accounting", {
       params: business,
       query: {
@@ -178,6 +189,26 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
       .annotate(
         OpenApi.Summary,
         "Revenue of a year per local month of the appointment (with the previous year), per employee and service, and the past appointments left unpaid (latest 50)",
+      ),
+    HttpApiEndpoint.get("getClosures", "/closures", {
+      params: business,
+      success: GetClosuresDto,
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Register closures (Z), latest first, and the payments cashed in since the last one",
+      ),
+    HttpApiEndpoint.post("closeRegister", "/closures", {
+      params: business,
+      success: GetClosureDto,
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Close the register (Z): number and freeze the payments cashed in since the last closure",
       ),
   )
   .prefix("/businesses/:businessId") {}

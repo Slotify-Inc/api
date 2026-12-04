@@ -1,5 +1,8 @@
 import { Api } from "#src/_shared/http/api.ts";
 import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
+import type { ClosureRepository } from "#src/bookings/application/ports/closure.repository.ts";
+import { closeRegister } from "#src/bookings/application/use-cases/close-register.use-case.ts";
+import { getClosures } from "#src/bookings/application/use-cases/get-closures.use-case.ts";
 import { cancelPayment } from "#src/bookings/application/use-cases/cancel-payment.use-case.ts";
 import { getAccounting } from "#src/bookings/application/use-cases/get-accounting.use-case.ts";
 import { payBooking } from "#src/bookings/application/use-cases/pay-booking.use-case.ts";
@@ -12,8 +15,13 @@ import { getBookings } from "#src/bookings/application/use-cases/get-bookings.us
 import { getCustomers } from "#src/bookings/application/use-cases/get-customers.use-case.ts";
 import { updateCustomer } from "#src/bookings/application/use-cases/update-customer.use-case.ts";
 import type { Booking } from "#src/bookings/domain/booking.entity.ts";
+import type { Closure } from "#src/bookings/domain/closure.entity.ts";
 import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-accounting.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
+import {
+  GetClosureDto,
+  GetClosuresDto,
+} from "#src/bookings/infrastructure/http/dtos/responses/get-closures.dto.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import type { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
@@ -26,11 +34,13 @@ import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 const toGetBookingDto = (booking: Booking) => new GetBookingDto(booking);
+const toGetClosureDto = (closure: Closure) => new GetClosureDto(closure);
 
 export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handlers) =>
   Effect.gen(function* () {
     const ports = yield* Effect.context<
       | BookingRepository
+      | ClosureRepository
       | BusinessRepository
       | CatalogRepository
       | EmployeeRepository
@@ -123,6 +133,15 @@ export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handl
           ...accounting,
           unpaid: accounting.unpaid.map(toGetBookingDto),
         });
+      }),
+
+      getClosures: Effect.fn("bookings.getClosures")(function* ({ params: { businessId } }) {
+        const { pending, closures } = yield* run(getClosures(businessId));
+        return new GetClosuresDto({ pending, closures: closures.map(toGetClosureDto) });
+      }),
+
+      closeRegister: Effect.fn("bookings.closeRegister")(function* ({ params: { businessId } }) {
+        return toGetClosureDto(yield* run(closeRegister(businessId)));
       }),
     });
   }),
