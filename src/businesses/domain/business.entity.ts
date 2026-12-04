@@ -15,5 +15,8 @@ export class Business extends Schema.Class<Business>("Business")({
   updatedAt: Schema.DateTimeUtc,
 }) {}
 
+export const BusinessRemoval = Schema.Literals(["deleted", "archived"]);
+export type BusinessRemoval = typeof BusinessRemoval.Type;
+
 export type CreateBusiness = Pick<Business, "name" | "description">;
 export type UpdateBusiness = Partial<Omit<Business, "id" | "createdAt" | "updatedAt">>;

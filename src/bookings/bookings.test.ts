@@ -50,6 +50,7 @@ const employee = (name: string, position: number) =>
     openingHours: null,
     serviceIds: [SERVICE_ID],
     position,
+    archived: false,
     createdAt: LONG_AGO,
     updatedAt: LONG_AGO,
   });
@@ -73,6 +74,7 @@ const InMemoryBookingRepository = Layer.effect(
   Effect.sync(() => {
     const store = new Map<BookingId, Booking>();
     return BookingRepository.of({
+      hasAppointments: () => Effect.die("unused"),
       findBetween: (businessId, from, to) =>
         Effect.succeed(
           [...store.values()].filter(
@@ -162,6 +164,9 @@ const TestLayer = Layer.mergeAll(
         ),
       create: () => Effect.die("unused"),
       update: () => Effect.die("unused"),
+      findArchived: () => Effect.die("unused"),
+      archive: () => Effect.die("unused"),
+      restore: () => Effect.die("unused"),
       delete: () => Effect.die("unused"),
       reorder: () => Effect.die("unused"),
     }),
@@ -183,6 +188,7 @@ const TestLayer = Layer.mergeAll(
             visible: true,
             bookable: true,
             position: 0,
+            archived: false,
             createdAt: LONG_AGO,
             updatedAt: LONG_AGO,
           }),
@@ -193,6 +199,8 @@ const TestLayer = Layer.mergeAll(
       reorderCategories: () => Effect.die("unused"),
       createService: () => Effect.die("unused"),
       updateService: () => Effect.die("unused"),
+      archiveService: () => Effect.die("unused"),
+      restoreService: () => Effect.die("unused"),
       deleteService: () => Effect.die("unused"),
       reorderServices: () => Effect.die("unused"),
     }),
@@ -203,6 +211,8 @@ const TestLayer = Layer.mergeAll(
       findAll: () => Effect.succeed([lea, sam, newcomer]),
       create: () => Effect.die("unused"),
       update: () => Effect.die("unused"),
+      archive: () => Effect.die("unused"),
+      restore: () => Effect.die("unused"),
       delete: () => Effect.die("unused"),
       reorder: () => Effect.die("unused"),
     }),
@@ -443,6 +453,7 @@ const CustomerTestLayer = (calls: { search?: CustomerSearch; update?: CustomerUp
       BookingRepository,
       BookingRepository.of({
         findBetween: () => Effect.die("unused"),
+        hasAppointments: () => Effect.die("unused"),
         findById: () => Effect.die("unused"),
         create: () => Effect.die("unused"),
         update: () => Effect.die("unused"),

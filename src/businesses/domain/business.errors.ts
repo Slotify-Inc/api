@@ -11,3 +11,9 @@ export class BusinessNotFoundError extends Schema.TaggedError<BusinessNotFoundEr
   { message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
+
+export class BusinessHasUpcomingAppointmentsError extends Schema.TaggedError<BusinessHasUpcomingAppointmentsError>()(
+  "BusinessHasUpcomingAppointmentsError",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}

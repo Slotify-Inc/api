@@ -48,6 +48,11 @@ export class CatalogRepository extends Context.Service<
       id: ServiceId,
       data: UpdateService,
     ) => Effect.Effect<Service, ServiceNotFoundError>;
+    readonly archiveService: (businessId: BusinessId, id: ServiceId) => Effect.Effect<void>;
+    readonly restoreService: (
+      businessId: BusinessId,
+      id: ServiceId,
+    ) => Effect.Effect<Service, ServiceNotFoundError>;
     readonly deleteService: (
       businessId: BusinessId,
       id: ServiceId,

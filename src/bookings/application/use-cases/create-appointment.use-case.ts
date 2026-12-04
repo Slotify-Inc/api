@@ -12,6 +12,7 @@ import { toMinutes } from "#src/businesses/domain/business-settings.ts";
 import type { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import { ServiceNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
+import type { ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
 import { EmployeeNotFoundError } from "#src/employees/domain/employee.errors.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
@@ -21,10 +22,14 @@ import { DateTime, Effect, Option } from "effect";
 export const appointmentBooking = Effect.fn("appointmentBooking")(function* (
   businessId: BusinessId,
   data: NewAppointment,
+  currentServiceId: ServiceId | null = null,
 ) {
   const business = yield* (yield* BusinessRepository).findById(businessId);
   const services = yield* (yield* CatalogRepository).findServices(businessId);
-  const service = services.find((candidate) => candidate.id === data.serviceId);
+  const service = services.find(
+    (candidate) =>
+      candidate.id === data.serviceId && (!candidate.archived || candidate.id === currentServiceId),
+  );
   if (service === undefined)
     return yield* new ServiceNotFoundError({ message: "Service not found" });
 
@@ -46,7 +51,9 @@ export const appointmentBooking = Effect.fn("appointmentBooking")(function* (
       return yield* new BookingConflictError({ message: "No employee is free at this time" });
   } else {
     const employees = yield* (yield* EmployeeRepository).findAll(businessId);
-    const employee = employees.find((candidate) => candidate.id === employeeId);
+    const employee = employees.find(
+      (candidate) => candidate.id === employeeId && !candidate.archived,
+    );
     if (employee === undefined)
       return yield* new EmployeeNotFoundError({ message: "Employee not found" });
     if (!employee.serviceIds.includes(service.id))

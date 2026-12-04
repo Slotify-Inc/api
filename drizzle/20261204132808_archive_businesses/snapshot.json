@@ -1,0 +1,118 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "782687e1-667d-453c-a0ce-7230b011d84c",
+  "prevIds": [
+    "27d99dfa-e247-4878-b74f-7d8273e727e3"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "businesses"
+      ],
+      "writes": [
+        "s|uq|public.businesses.businesses_name_unique_constraint",
+        "n|uq|public.businesses.businesses_name_unique_constraint",
+        "e|uq|public.businesses.businesses_name_unique_constraint",
+        "n|con|public.businesses.businesses_name_unique_constraint",
+        "n|rel|public.businesses_name_unique_constraint"
+      ],
+      "reads": [
+        "n|tbl|public.businesses",
+        "n|sch|public",
+        "e|col|public.businesses.name"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.businesses.name"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "businesses",
+        "archived_at"
+      ],
+      "writes": [
+        "s|col|public.businesses.archived_at",
+        "n|col|public.businesses.archived_at",
+        "e|col|public.businesses.archived_at"
+      ],
+      "reads": [
+        "n|tbl|public.businesses",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "businesses",
+        "businesses_name_unique_constraint"
+      ],
+      "writes": [
+        "s|idx|public.businesses_name_unique_constraint",
+        "n|idx|public.businesses_name_unique_constraint",
+        "e|idx|public.businesses_name_unique_constraint",
+        "n|rel|public.businesses_name_unique_constraint"
+      ],
+      "reads": [
+        "n|tbl|public.businesses",
+        "n|sch|public",
+        "n|col|public.businesses.name"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "businesses",
+        "name": "archived_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "businesses",
+        "name": "businesses_name_unique_constraint",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"archived_at\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"businesses\",\"businesses_name_unique_constraint\"]"
+    }
+  ]
+}

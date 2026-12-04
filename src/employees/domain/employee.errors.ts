@@ -11,3 +11,9 @@ export class EmployeeNameTakenError extends Schema.TaggedError<EmployeeNameTaken
   { message: Schema.String },
   { httpApiStatus: 409 },
 ) {}
+
+export class EmployeeHasUpcomingAppointmentsError extends Schema.TaggedError<EmployeeHasUpcomingAppointmentsError>()(
+  "EmployeeHasUpcomingAppointmentsError",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}

@@ -8,4 +8,5 @@ export class GetEmployeeDto extends Schema.Class<GetEmployeeDto>("GetEmployeeDto
   active: Employee.fields.active,
   openingHours: Employee.fields.openingHours,
   serviceIds: Employee.fields.serviceIds,
+  archived: Employee.fields.archived,
 }) {}

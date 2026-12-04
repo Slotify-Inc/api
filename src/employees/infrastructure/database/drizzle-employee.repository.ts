@@ -19,7 +19,7 @@ import {
   type EmployeeRow,
   employeesTable,
 } from "#src/employees/infrastructure/database/employees.table.ts";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
 
 const toEmployee = (row: EmployeeRow, serviceIds: readonly string[]): Employee =>
@@ -32,6 +32,7 @@ const toEmployee = (row: EmployeeRow, serviceIds: readonly string[]): Employee =
     openingHours: row.openingHours,
     serviceIds: serviceIds.map((id) => ServiceId.make(id)),
     position: row.position,
+    archived: row.archivedAt !== null,
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
@@ -142,6 +143,64 @@ export const DrizzleEmployeeRepositoryLive = Layer.effect(
       return result;
     });
 
+    const archive = Effect.fn("EmployeeRepository.archive")(function* (
+      businessId: BusinessId,
+      id: EmployeeId,
+    ) {
+      const rows = yield* db
+        .update(employeesTable)
+        .set({ archivedAt: new Date() })
+        .where(
+          and(
+            eq(employeesTable.id, id),
+            eq(employeesTable.businessId, businessId),
+            isNull(employeesTable.archivedAt),
+          ),
+        )
+        .returning({ id: employeesTable.id })
+        .pipe(Effect.orDie);
+      if (rows.length === 0)
+        return yield* new EmployeeNotFoundError({ message: "Employee not found" });
+    });
+
+    const restore = Effect.fn("EmployeeRepository.restore")(function* (
+      businessId: BusinessId,
+      id: EmployeeId,
+    ) {
+      const result = yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            const [row] = yield* tx
+              .update(employeesTable)
+              .set({ archivedAt: null, position: nextPosition(businessId) })
+              .where(
+                and(
+                  eq(employeesTable.id, id),
+                  eq(employeesTable.businessId, businessId),
+                  isNotNull(employeesTable.archivedAt),
+                ),
+              )
+              .returning();
+            if (row === undefined) return undefined;
+            const links = yield* tx
+              .select({ serviceId: employeeServicesTable.serviceId })
+              .from(employeeServicesTable)
+              .where(eq(employeeServicesTable.employeeId, id));
+            return toEmployee(
+              row,
+              links.map((link) => link.serviceId),
+            );
+          }),
+        )
+        .pipe(
+          Effect.catchTag("EffectDrizzleQueryError", nameTaken),
+          Effect.catchTag("SqlError", Effect.die),
+        );
+      if (result === undefined)
+        return yield* new EmployeeNotFoundError({ message: "Employee not found" });
+      return result;
+    });
+
     const remove = Effect.fn("EmployeeRepository.delete")(function* (
       businessId: BusinessId,
       id: EmployeeId,
@@ -171,6 +230,14 @@ export const DrizzleEmployeeRepositoryLive = Layer.effect(
         .pipe(Effect.orDie);
     });
 
-    return EmployeeRepository.of({ findAll, create, update, delete: remove, reorder });
+    return EmployeeRepository.of({
+      findAll,
+      create,
+      update,
+      archive,
+      restore,
+      delete: remove,
+      reorder,
+    });
   }),
 );

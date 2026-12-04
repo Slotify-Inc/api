@@ -24,6 +24,14 @@ export class EmployeeRepository extends Context.Service<
       id: EmployeeId,
       data: UpdateEmployee,
     ) => Effect.Effect<Employee, EmployeeNameTakenError | EmployeeNotFoundError>;
+    readonly archive: (
+      businessId: BusinessId,
+      id: EmployeeId,
+    ) => Effect.Effect<void, EmployeeNotFoundError>;
+    readonly restore: (
+      businessId: BusinessId,
+      id: EmployeeId,
+    ) => Effect.Effect<Employee, EmployeeNameTakenError | EmployeeNotFoundError>;
     readonly delete: (
       businessId: BusinessId,
       id: EmployeeId,

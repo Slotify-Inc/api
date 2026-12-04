@@ -10,7 +10,9 @@ export const reorderEmployees = Effect.fn("reorderEmployees")(function* (
   ids: readonly EmployeeId[],
 ) {
   const employeeRepository = yield* EmployeeRepository;
-  const employees = yield* employeeRepository.findAll(businessId);
+  const employees = (yield* employeeRepository.findAll(businessId)).filter(
+    (employee) => !employee.archived,
+  );
   if (
     !isPermutationOf(
       employees.map((employee) => employee.id),

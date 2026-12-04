@@ -27,7 +27,7 @@ import {
   type ServiceRow,
   servicesTable,
 } from "#src/catalog/infrastructure/database/services.table.ts";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
 
 const toServiceCategory = (row: ServiceCategoryRow): ServiceCategory =>
@@ -52,6 +52,7 @@ const toService = (row: ServiceRow): Service =>
     visible: row.visible,
     bookable: row.bookable,
     position: row.position,
+    archived: row.archivedAt !== null,
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
@@ -68,7 +69,7 @@ const nextCategoryPosition = (businessId: BusinessId) =>
   sql<number>`(select coalesce(max(${serviceCategoriesTable.position}) + 1, 0) from ${serviceCategoriesTable} where ${serviceCategoriesTable.businessId} = ${businessId})`;
 
 const nextServicePosition = (businessId: BusinessId, categoryId: string | null) =>
-  sql<number>`(select coalesce(max(${servicesTable.position}) + 1, 0) from ${servicesTable} where ${and(eq(servicesTable.businessId, businessId), inCategory(categoryId))})`;
+  sql<number>`(select coalesce(max(${servicesTable.position}) + 1, 0) from ${servicesTable} where ${and(eq(servicesTable.businessId, businessId), inCategory(categoryId), isNull(servicesTable.archivedAt))})`;
 
 export const DrizzleCatalogRepositoryLive = Layer.effect(
   CatalogRepository,
@@ -232,6 +233,51 @@ export const DrizzleCatalogRepositoryLive = Layer.effect(
       return toService(row);
     });
 
+    const archiveService = Effect.fn("CatalogRepository.archiveService")(function* (
+      businessId: BusinessId,
+      id: ServiceId,
+    ) {
+      yield* db
+        .update(servicesTable)
+        .set({ archivedAt: new Date() })
+        .where(and(eq(servicesTable.id, id), eq(servicesTable.businessId, businessId)))
+        .pipe(Effect.orDie);
+    });
+
+    const restoreService = Effect.fn("CatalogRepository.restoreService")(function* (
+      businessId: BusinessId,
+      id: ServiceId,
+    ) {
+      const byId = and(
+        eq(servicesTable.id, id),
+        eq(servicesTable.businessId, businessId),
+        isNotNull(servicesTable.archivedAt),
+      );
+      const rows = yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            const [current] = yield* tx
+              .select({ categoryId: servicesTable.categoryId })
+              .from(servicesTable)
+              .where(byId);
+            if (current === undefined) return [];
+            return yield* tx
+              .update(servicesTable)
+              .set({
+                archivedAt: null,
+                position: nextServicePosition(businessId, current.categoryId),
+              })
+              .where(byId)
+              .returning();
+          }),
+        )
+        .pipe(Effect.orDie);
+      const row = rows[0];
+      if (row === undefined)
+        return yield* new ServiceNotFoundError({ message: "Service not found" });
+      return toService(row);
+    });
+
     const deleteService = Effect.fn("CatalogRepository.deleteService")(function* (
       businessId: BusinessId,
       id: ServiceId,
@@ -270,6 +316,8 @@ export const DrizzleCatalogRepositoryLive = Layer.effect(
       reorderCategories,
       createService,
       updateService,
+      archiveService,
+      restoreService,
       deleteService,
       reorderServices,
     });

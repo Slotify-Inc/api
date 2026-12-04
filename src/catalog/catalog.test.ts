@@ -1,3 +1,4 @@
+import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import { DEFAULT_BUSINESS_SETTINGS } from "#src/businesses/domain/business-settings.ts";
 import { Business, BusinessId } from "#src/businesses/domain/business.entity.ts";
@@ -5,11 +6,16 @@ import { BusinessNotFoundError } from "#src/businesses/domain/business.errors.ts
 import { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import { createService } from "#src/catalog/application/use-cases/create-service.use-case.ts";
 import { createServiceCategory } from "#src/catalog/application/use-cases/create-service-category.use-case.ts";
+import { deleteService } from "#src/catalog/application/use-cases/delete-service.use-case.ts";
 import { getCatalog } from "#src/catalog/application/use-cases/get-catalog.use-case.ts";
 import { reorderServiceCategories } from "#src/catalog/application/use-cases/reorder-service-categories.use-case.ts";
 import { reorderServices } from "#src/catalog/application/use-cases/reorder-services.use-case.ts";
+import { restoreService } from "#src/catalog/application/use-cases/restore-service.use-case.ts";
 import { updateService } from "#src/catalog/application/use-cases/update-service.use-case.ts";
-import { ServiceCategoryNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
+import {
+  ServiceCategoryNotFoundError,
+  ServiceNotFoundError,
+} from "#src/catalog/domain/catalog.errors.ts";
 import { type CreateService, Service, ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { ServiceCategory, ServiceCategoryId } from "#src/catalog/domain/service-category.entity.ts";
 import { describe, expect, it } from "@effect/vitest";
@@ -37,6 +43,9 @@ const FakeBusinessRepository = Layer.succeed(
         : Effect.fail(new BusinessNotFoundError({ message: "Business not found" })),
     create: () => Effect.die("unused"),
     update: () => Effect.die("unused"),
+    findArchived: () => Effect.die("unused"),
+    archive: () => Effect.die("unused"),
+    restore: () => Effect.die("unused"),
     delete: () => Effect.die("unused"),
     reorder: () => Effect.die("unused"),
   }),
@@ -48,7 +57,7 @@ const InMemoryCatalogRepository = Layer.sync(CatalogRepository, () => {
   const byPosition = <T extends { position: number }>(items: T[]) =>
     items.toSorted((a, b) => a.position - b.position);
   const nextPosition = (categoryId: ServiceCategoryId | null) =>
-    services.filter((service) => service.categoryId === categoryId).length;
+    services.filter((service) => !service.archived && service.categoryId === categoryId).length;
   return CatalogRepository.of({
     findCategories: () => Effect.sync(() => byPosition(categories)),
     findServices: () => Effect.sync(() => byPosition(services)),
@@ -82,6 +91,7 @@ const InMemoryCatalogRepository = Layer.sync(CatalogRepository, () => {
           id: ServiceId.make(crypto.randomUUID()),
           businessId,
           position: nextPosition(data.categoryId),
+          archived: false,
           createdAt: now,
           updatedAt: now,
         });
@@ -100,7 +110,29 @@ const InMemoryCatalogRepository = Layer.sync(CatalogRepository, () => {
         services = services.map((service) => (service.id === id ? updated : service));
         return updated;
       }),
-    deleteService: () => Effect.die("unused"),
+    archiveService: (_, id) =>
+      Effect.sync(() => {
+        services = services.map((service) =>
+          service.id === id ? new Service({ ...service, archived: true }) : service,
+        );
+      }),
+    restoreService: (_, id) =>
+      Effect.suspend((): Effect.Effect<Service, ServiceNotFoundError> => {
+        const service = services.find((s) => s.id === id && s.archived);
+        if (service === undefined)
+          return Effect.fail(new ServiceNotFoundError({ message: "not found" }));
+        const restored = new Service({
+          ...service,
+          archived: false,
+          position: nextPosition(service.categoryId),
+        });
+        services = services.map((s) => (s.id === id ? restored : s));
+        return Effect.succeed(restored);
+      }),
+    deleteService: (_, id) =>
+      Effect.sync(() => {
+        services = services.filter((service) => service.id !== id);
+      }),
     reorderServices: (_, ids) =>
       Effect.sync(() => {
         services = services.map((service) =>
@@ -112,7 +144,29 @@ const InMemoryCatalogRepository = Layer.sync(CatalogRepository, () => {
   });
 });
 
-const TestLayer = Layer.mergeAll(FakeBusinessRepository, InMemoryCatalogRepository);
+const bookedServices = new Set<ServiceId>();
+
+const FakeBookingRepository = Layer.succeed(
+  BookingRepository,
+  BookingRepository.of({
+    hasAppointments: (_, { serviceId }) =>
+      Effect.succeed(serviceId !== undefined && bookedServices.has(serviceId)),
+    findBetween: () => Effect.die("unused"),
+    findById: () => Effect.die("unused"),
+    create: () => Effect.die("unused"),
+    update: () => Effect.die("unused"),
+    setPayment: () => Effect.die("unused"),
+    delete: () => Effect.die("unused"),
+    findCustomers: () => Effect.die("unused"),
+    updateCustomer: () => Effect.die("unused"),
+  }),
+);
+
+const TestLayer = Layer.mergeAll(
+  FakeBookingRepository,
+  FakeBusinessRepository,
+  InMemoryCatalogRepository,
+);
 
 const haircut = (categoryId: ServiceCategoryId | null, name: string): CreateService => ({
   categoryId,
@@ -202,6 +256,30 @@ describe("catalog use cases", () => {
       const catalog = yield* getCatalog(BUSINESS_ID);
       expect(names(catalog.sections[0]!.services)).toEqual(["Pose", "Dépose"]);
       expect(catalog.uncategorized).toEqual([]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("deletes an unbooked service, archives a booked one and restores it", () =>
+    Effect.gen(function* () {
+      const cut = yield* createService(BUSINESS_ID, haircut(null, "Coupe"));
+      const color = yield* createService(BUSINESS_ID, haircut(null, "Couleur"));
+      const trial = yield* createService(BUSINESS_ID, haircut(null, "Essai"));
+      bookedServices.add(cut.id);
+
+      expect(yield* deleteService(BUSINESS_ID, cut.id)).toBe("archived");
+      expect(yield* deleteService(BUSINESS_ID, trial.id)).toBe("deleted");
+      const again = yield* Effect.flip(deleteService(BUSINESS_ID, cut.id));
+      expect(again._tag).toBe("ServiceNotFoundError");
+
+      const catalog = yield* getCatalog(BUSINESS_ID);
+      expect(names(catalog.uncategorized)).toEqual(["Couleur"]);
+      expect(names(catalog.archived)).toEqual(["Coupe"]);
+      yield* reorderServices(BUSINESS_ID, null, [color.id]);
+
+      expect((yield* restoreService(BUSINESS_ID, cut.id)).archived).toBe(false);
+      expect(names((yield* getCatalog(BUSINESS_ID)).uncategorized)).toEqual(["Couleur", "Coupe"]);
+      const missing = yield* Effect.flip(restoreService(BUSINESS_ID, color.id));
+      expect(missing._tag).toBe("ServiceNotFoundError");
     }).pipe(Effect.provide(TestLayer)),
   );
 });

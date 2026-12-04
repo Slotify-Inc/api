@@ -1,0 +1,127 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "27d99dfa-e247-4878-b74f-7d8273e727e3",
+  "prevIds": [
+    "50d885e2-4751-4dad-95ab-bf98de1df637"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "employees"
+      ],
+      "writes": [
+        "s|uq|public.employees.employees_business_name_unique",
+        "n|uq|public.employees.employees_business_name_unique",
+        "e|uq|public.employees.employees_business_name_unique",
+        "n|con|public.employees.employees_business_name_unique",
+        "n|rel|public.employees_business_name_unique"
+      ],
+      "reads": [
+        "n|tbl|public.employees",
+        "n|sch|public",
+        "e|col|public.employees.business_id",
+        "e|col|public.employees.name"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.employees.business_id.name"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "employees",
+        "archived_at"
+      ],
+      "writes": [
+        "s|col|public.employees.archived_at",
+        "n|col|public.employees.archived_at",
+        "e|col|public.employees.archived_at"
+      ],
+      "reads": [
+        "n|tbl|public.employees",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "employees",
+        "employees_business_name_unique"
+      ],
+      "writes": [
+        "s|idx|public.employees_business_name_unique",
+        "n|idx|public.employees_business_name_unique",
+        "e|idx|public.employees_business_name_unique",
+        "n|rel|public.employees_business_name_unique"
+      ],
+      "reads": [
+        "n|tbl|public.employees",
+        "n|sch|public",
+        "n|col|public.employees.business_id",
+        "n|col|public.employees.name"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "employees",
+        "name": "archived_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "employees",
+        "name": "employees_business_name_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "business_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"archived_at\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"employees\",\"employees_business_name_unique\"]"
+    }
+  ]
+}

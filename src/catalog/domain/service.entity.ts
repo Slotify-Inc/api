@@ -19,9 +19,13 @@ export class Service extends Schema.Class<Service>("Service")({
   visible: Schema.Boolean,
   bookable: Schema.Boolean,
   position: Schema.Int,
+  archived: Schema.Boolean,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }) {}
+
+export const ServiceRemoval = Schema.Literals(["deleted", "archived"]);
+export type ServiceRemoval = typeof ServiceRemoval.Type;
 
 export type CreateService = Pick<
   Service,

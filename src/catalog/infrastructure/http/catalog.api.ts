@@ -15,6 +15,7 @@ import { OrderServiceCategoriesDto } from "#src/catalog/infrastructure/http/dtos
 import { OrderServicesDto } from "#src/catalog/infrastructure/http/dtos/requests/order-services.dto.ts";
 import { UpdateServiceDto } from "#src/catalog/infrastructure/http/dtos/requests/update-service.dto.ts";
 import { GetCatalogDto } from "#src/catalog/infrastructure/http/dtos/responses/get-catalog.dto.ts";
+import { DeleteServiceResultDto } from "#src/catalog/infrastructure/http/dtos/responses/delete-service-result.dto.ts";
 import { GetServiceCategoryDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service-category.dto.ts";
 import { GetServiceDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service.dto.ts";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
@@ -86,9 +87,17 @@ export class CatalogApi extends HttpApiGroup.make("catalog")
       .annotate(OpenApi.Summary, "Update a service; a new category moves it to the end"),
     HttpApiEndpoint.delete("deleteService", "/services/:serviceId", {
       params: service,
+      success: DeleteServiceResultDto,
       error: ServiceNotFoundError,
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Delete a service"),
+      .annotate(OpenApi.Summary, "Delete a service, or archive it when appointments reference it"),
+    HttpApiEndpoint.post("restoreService", "/services/:serviceId/restore", {
+      params: service,
+      success: GetServiceDto,
+      error: ServiceNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Restore an archived service at the end of its section"),
   )
   .prefix("/businesses/:businessId") {}

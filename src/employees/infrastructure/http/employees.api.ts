@@ -4,11 +4,13 @@ import { BusinessNotFoundError } from "#src/businesses/domain/business.errors.ts
 import { InvalidOrderError, ServiceNotFoundError } from "#src/catalog/domain/catalog.errors.ts";
 import { EmployeeId } from "#src/employees/domain/employee.entity.ts";
 import {
+  EmployeeHasUpcomingAppointmentsError,
   EmployeeNameTakenError,
   EmployeeNotFoundError,
 } from "#src/employees/domain/employee.errors.ts";
 import { CreateEmployeeDto } from "#src/employees/infrastructure/http/dtos/requests/create-employee.dto.ts";
 import { OrderEmployeesDto } from "#src/employees/infrastructure/http/dtos/requests/order-employees.dto.ts";
+import { DeleteEmployeeResultDto } from "#src/employees/infrastructure/http/dtos/responses/delete-employee-result.dto.ts";
 import { UpdateEmployeeDto } from "#src/employees/infrastructure/http/dtos/requests/update-employee.dto.ts";
 import { GetEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-employee.dto.ts";
 import { Schema } from "effect";
@@ -54,9 +56,20 @@ export class EmployeesApi extends HttpApiGroup.make("employees")
       .annotate(OpenApi.Summary, "Update an employee; serviceIds replaces the whole list"),
     HttpApiEndpoint.delete("deleteEmployee", "/employees/:employeeId", {
       params: employee,
-      error: EmployeeNotFoundError,
+      success: DeleteEmployeeResultDto,
+      error: [EmployeeNotFoundError, EmployeeHasUpcomingAppointmentsError],
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Delete an employee and their appointments"),
+      .annotate(
+        OpenApi.Summary,
+        "Delete an employee, or archive them when they have past appointments; refused while they have upcoming ones",
+      ),
+    HttpApiEndpoint.post("restoreEmployee", "/employees/:employeeId/restore", {
+      params: employee,
+      success: GetEmployeeDto,
+      error: [EmployeeNotFoundError, EmployeeNameTakenError],
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Restore an archived employee, placed last"),
   )
   .prefix("/businesses/:businessId") {}

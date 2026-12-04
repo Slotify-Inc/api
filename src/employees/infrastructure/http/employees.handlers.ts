@@ -1,13 +1,16 @@
 import { Api } from "#src/_shared/http/api.ts";
+import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import type { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
 import { createEmployee } from "#src/employees/application/use-cases/create-employee.use-case.ts";
 import { deleteEmployee } from "#src/employees/application/use-cases/delete-employee.use-case.ts";
 import { getEmployees } from "#src/employees/application/use-cases/get-employees.use-case.ts";
+import { restoreEmployee } from "#src/employees/application/use-cases/restore-employee.use-case.ts";
 import { reorderEmployees } from "#src/employees/application/use-cases/reorder-employees.use-case.ts";
 import { updateEmployee } from "#src/employees/application/use-cases/update-employee.use-case.ts";
 import type { Employee } from "#src/employees/domain/employee.entity.ts";
+import { DeleteEmployeeResultDto } from "#src/employees/infrastructure/http/dtos/responses/delete-employee-result.dto.ts";
 import { GetEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-employee.dto.ts";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
@@ -17,7 +20,7 @@ const toGetEmployeeDto = (employee: Employee) => new GetEmployeeDto(employee);
 export const EmployeesHandlersLive = HttpApiBuilder.group(Api, "employees", (handlers) =>
   Effect.gen(function* () {
     const ports = yield* Effect.context<
-      BusinessRepository | CatalogRepository | EmployeeRepository
+      BookingRepository | BusinessRepository | CatalogRepository | EmployeeRepository
     >();
     const run = Effect.provideContext(ports);
 
@@ -50,7 +53,15 @@ export const EmployeesHandlersLive = HttpApiBuilder.group(Api, "employees", (han
       deleteEmployee: Effect.fn("employees.deleteEmployee")(function* ({
         params: { businessId, employeeId },
       }) {
-        yield* run(deleteEmployee(businessId, employeeId));
+        return new DeleteEmployeeResultDto({
+          outcome: yield* run(deleteEmployee(businessId, employeeId)),
+        });
+      }),
+
+      restoreEmployee: Effect.fn("employees.restoreEmployee")(function* ({
+        params: { businessId, employeeId },
+      }) {
+        return toGetEmployeeDto(yield* run(restoreEmployee(businessId, employeeId)));
       }),
     });
   }),

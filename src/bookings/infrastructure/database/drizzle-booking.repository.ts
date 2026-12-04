@@ -73,6 +73,37 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Database;
 
+    const hasAppointments = Effect.fn("BookingRepository.hasAppointments")(function* (
+      businessId: BusinessId,
+      filter: {
+        readonly employeeId?: EmployeeId;
+        readonly serviceId?: ServiceId;
+        readonly endingAfter?: DateTime.Utc;
+      },
+    ) {
+      const rows = yield* db
+        .select({ id: bookingsTable.id })
+        .from(bookingsTable)
+        .where(
+          and(
+            eq(bookingsTable.businessId, businessId),
+            eq(bookingsTable.kind, "appointment"),
+            filter.employeeId === undefined
+              ? undefined
+              : eq(bookingsTable.employeeId, filter.employeeId),
+            filter.serviceId === undefined
+              ? undefined
+              : eq(bookingsTable.serviceId, filter.serviceId),
+            filter.endingAfter === undefined
+              ? undefined
+              : gt(bookingsTable.endsAt, DateTime.toDateUtc(filter.endingAfter)),
+          ),
+        )
+        .limit(1)
+        .pipe(Effect.orDie);
+      return rows.length > 0;
+    });
+
     const findBetween = Effect.fn("BookingRepository.findBetween")(function* (
       businessId: BusinessId,
       from: DateTime.Utc,
@@ -284,6 +315,7 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
 
     return BookingRepository.of({
       findBetween,
+      hasAppointments,
       findById,
       create,
       update,

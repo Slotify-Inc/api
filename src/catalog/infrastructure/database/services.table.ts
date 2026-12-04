@@ -19,6 +19,7 @@ export const servicesTable = pgTable(
     visible: boolean().notNull().default(true),
     bookable: boolean().notNull().default(true),
     position: integer().notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

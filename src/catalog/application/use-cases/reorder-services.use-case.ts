@@ -13,7 +13,9 @@ export const reorderServices = Effect.fn("reorderServices")(function* (
 ) {
   const catalogRepository = yield* CatalogRepository;
   const services = yield* catalogRepository.findServices(businessId);
-  const section = services.filter((service) => service.categoryId === categoryId);
+  const section = services.filter(
+    (service) => !service.archived && service.categoryId === categoryId,
+  );
   if (
     !isPermutationOf(
       section.map((service) => service.id),

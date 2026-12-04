@@ -16,12 +16,15 @@ export const getAvailability = Effect.fn("getAvailability")(function* (
 ) {
   const business = yield* (yield* BusinessRepository).findById(businessId);
   const services = yield* (yield* CatalogRepository).findServices(businessId);
-  const service = services.find((candidate) => candidate.id === query.serviceId);
+  const service = services.find(
+    (candidate) => candidate.id === query.serviceId && !candidate.archived,
+  );
   if (service === undefined)
     return yield* new ServiceNotFoundError({ message: "Service not found" });
 
   const employees = (yield* (yield* EmployeeRepository).findAll(businessId)).filter(
-    (employee) => query.employeeId === undefined || employee.id === query.employeeId,
+    (employee) =>
+      !employee.archived && (query.employeeId === undefined || employee.id === query.employeeId),
   );
   if (query.employeeId !== undefined && employees.length === 0)
     return yield* new EmployeeNotFoundError({ message: "Employee not found" });

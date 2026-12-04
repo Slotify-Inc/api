@@ -27,7 +27,7 @@ export const blockBooking = Effect.fn("blockBooking")(function* (
 
   const business = yield* (yield* BusinessRepository).findById(businessId);
   const employees = yield* (yield* EmployeeRepository).findAll(businessId);
-  if (!employees.some((employee) => employee.id === data.employeeId))
+  if (!employees.some((employee) => employee.id === data.employeeId && !employee.archived))
     return yield* new EmployeeNotFoundError({ message: "Employee not found" });
 
   const startsAt =

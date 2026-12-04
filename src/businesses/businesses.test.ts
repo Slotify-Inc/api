@@ -4,7 +4,9 @@ import {
   TimeZone,
 } from "#src/businesses/domain/business-settings.ts";
 import { it as effectIt } from "@effect/vitest";
+import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
+import { deleteBusiness } from "#src/businesses/application/use-cases/delete-business.use-case.ts";
 import { getAllBusinesses } from "#src/businesses/application/use-cases/get-all-businesses.use-case.ts";
 import { reorderBusinesses } from "#src/businesses/application/use-cases/reorder-businesses.use-case.ts";
 import { Business, BusinessId } from "#src/businesses/domain/business.entity.ts";
@@ -85,9 +87,12 @@ describe("reorderBusinesses", () => {
         });
       return BusinessRepository.of({
         findAll: () => Effect.sync(() => order.map(toBusiness)),
+        findArchived: () => Effect.die("unused"),
         findById: () => Effect.die("unused"),
         create: () => Effect.die("unused"),
         update: () => Effect.die("unused"),
+        archive: () => Effect.die("unused"),
+        restore: () => Effect.die("unused"),
         delete: () => Effect.die("unused"),
         reorder: (next) =>
           Effect.sync(() => {
@@ -107,5 +112,69 @@ describe("reorderBusinesses", () => {
       expect([missing._tag, duplicated._tag]).toEqual(["InvalidOrderError", "InvalidOrderError"]);
       expect(businesses.map((business) => business.id)).toEqual([second, first]);
     }).pipe(Effect.provide(InMemoryBusinessRepository)),
+  );
+});
+
+describe("deleteBusiness", () => {
+  const make = (name: string) =>
+    new Business({
+      ...DEFAULT_BUSINESS_SETTINGS,
+      id: BusinessId.make(crypto.randomUUID()),
+      name,
+      description: "Salon",
+      createdAt: DateTime.nowUnsafe(),
+      updatedAt: DateTime.nowUnsafe(),
+    });
+  const [busy, past, fresh] = [make("Busy"), make("Past"), make("Fresh")];
+  const removed = new Map<BusinessId, string>();
+
+  const TestLayer = Layer.mergeAll(
+    Layer.succeed(
+      BusinessRepository,
+      BusinessRepository.of({
+        findAll: () => Effect.die("unused"),
+        findArchived: () => Effect.die("unused"),
+        findById: (id) =>
+          Effect.succeed([busy, past, fresh].find((business) => business.id === id)!),
+        create: () => Effect.die("unused"),
+        update: () => Effect.die("unused"),
+        archive: (id) => Effect.sync(() => void removed.set(id, "archived")),
+        restore: () => Effect.die("unused"),
+        delete: (id) => Effect.sync(() => void removed.set(id, "deleted")),
+        reorder: () => Effect.die("unused"),
+      }),
+    ),
+    Layer.succeed(
+      BookingRepository,
+      BookingRepository.of({
+        hasAppointments: (businessId, { endingAfter }) =>
+          Effect.succeed(
+            businessId === busy.id || (businessId === past.id && endingAfter === undefined),
+          ),
+        findBetween: () => Effect.die("unused"),
+        findById: () => Effect.die("unused"),
+        create: () => Effect.die("unused"),
+        update: () => Effect.die("unused"),
+        setPayment: () => Effect.die("unused"),
+        delete: () => Effect.die("unused"),
+        findCustomers: () => Effect.die("unused"),
+        updateCustomer: () => Effect.die("unused"),
+      }),
+    ),
+  );
+
+  effectIt.effect(
+    "deletes without history, archives with past appointments, refuses upcoming ones",
+    () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(deleteBusiness(busy.id));
+        expect(error._tag).toBe("BusinessHasUpcomingAppointmentsError");
+        expect(yield* deleteBusiness(past.id)).toBe("archived");
+        expect(yield* deleteBusiness(fresh.id)).toBe("deleted");
+        expect([...removed]).toEqual([
+          [past.id, "archived"],
+          [fresh.id, "deleted"],
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
   );
 });

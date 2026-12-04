@@ -16,8 +16,18 @@ import {
   businessesTable,
   type BusinessRow,
 } from "#src/businesses/infrastructure/database/businesses.table.ts";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer } from "effect";
+
+const active = (id: BusinessId) =>
+  and(eq(businessesTable.id, id), isNull(businessesTable.archivedAt));
+
+const nameTaken = (error: { readonly cause: unknown }) =>
+  isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT)
+    ? Effect.fail(new BusinessNameTakenError({ message: "Business name is already taken" }))
+    : Effect.die(error);
+
+const nextPosition = sql<number>`(select coalesce(max(${businessesTable.position}) + 1, 0) from ${businessesTable})`;
 
 const toBusiness = (row: BusinessRow): Business =>
   new Business({
@@ -40,17 +50,24 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       const rows = yield* db
         .select()
         .from(businessesTable)
+        .where(isNull(businessesTable.archivedAt))
         .orderBy(asc(businessesTable.position), asc(businessesTable.createdAt))
         .pipe(Effect.orDie);
       return rows.map(toBusiness);
     });
 
-    const findById = Effect.fn("BusinessRepository.findById")(function* (id: BusinessId) {
+    const findArchived = Effect.fn("BusinessRepository.findArchived")(function* () {
       const rows = yield* db
         .select()
         .from(businessesTable)
-        .where(eq(businessesTable.id, id))
+        .where(isNotNull(businessesTable.archivedAt))
+        .orderBy(desc(businessesTable.archivedAt))
         .pipe(Effect.orDie);
+      return rows.map(toBusiness);
+    });
+
+    const findById = Effect.fn("BusinessRepository.findById")(function* (id: BusinessId) {
+      const rows = yield* db.select().from(businessesTable).where(active(id)).pipe(Effect.orDie);
       const row = rows[0];
       if (row === undefined)
         return yield* new BusinessNotFoundError({ message: "Business not found" });
@@ -63,18 +80,10 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
         .values({
           name: data.name,
           description: data.description,
-          position: sql<number>`(select coalesce(max(${businessesTable.position}) + 1, 0) from ${businessesTable})`,
+          position: nextPosition,
         })
         .returning()
-        .pipe(
-          Effect.catchTag("EffectDrizzleQueryError", (error) =>
-            isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT)
-              ? Effect.fail(
-                  new BusinessNameTakenError({ message: "Business name is already taken" }),
-                )
-              : Effect.die(error),
-          ),
-        );
+        .pipe(Effect.catchTag("EffectDrizzleQueryError", nameTaken));
       const row = rows[0];
       if (row === undefined) return yield* Effect.die("INSERT ... RETURNING returned no rows");
       return toBusiness(row);
@@ -87,17 +96,33 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       const rows = yield* db
         .update(businessesTable)
         .set(data)
-        .where(eq(businessesTable.id, id))
+        .where(active(id))
         .returning()
-        .pipe(
-          Effect.catchTag("EffectDrizzleQueryError", (error) =>
-            isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT)
-              ? Effect.fail(
-                  new BusinessNameTakenError({ message: "Business name is already taken" }),
-                )
-              : Effect.die(error),
-          ),
-        );
+        .pipe(Effect.catchTag("EffectDrizzleQueryError", nameTaken));
+      const row = rows[0];
+      if (row === undefined)
+        return yield* new BusinessNotFoundError({ message: "Business not found" });
+      return toBusiness(row);
+    });
+
+    const archive = Effect.fn("BusinessRepository.archive")(function* (id: BusinessId) {
+      const rows = yield* db
+        .update(businessesTable)
+        .set({ archivedAt: new Date() })
+        .where(active(id))
+        .returning({ id: businessesTable.id })
+        .pipe(Effect.orDie);
+      if (rows.length === 0)
+        return yield* new BusinessNotFoundError({ message: "Business not found" });
+    });
+
+    const restore = Effect.fn("BusinessRepository.restore")(function* (id: BusinessId) {
+      const rows = yield* db
+        .update(businessesTable)
+        .set({ archivedAt: null, position: nextPosition })
+        .where(and(eq(businessesTable.id, id), isNotNull(businessesTable.archivedAt)))
+        .returning()
+        .pipe(Effect.catchTag("EffectDrizzleQueryError", nameTaken));
       const row = rows[0];
       if (row === undefined)
         return yield* new BusinessNotFoundError({ message: "Business not found" });
@@ -107,7 +132,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
     const remove = Effect.fn("BusinessRepository.delete")(function* (id: BusinessId) {
       const rows = yield* db
         .delete(businessesTable)
-        .where(eq(businessesTable.id, id))
+        .where(active(id))
         .returning({ id: businessesTable.id })
         .pipe(Effect.orDie);
       if (rows.length === 0)
@@ -118,12 +143,22 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
       yield* db
         .transaction((tx) =>
           Effect.forEach(ids, (id, position) =>
-            tx.update(businessesTable).set({ position }).where(eq(businessesTable.id, id)),
+            tx.update(businessesTable).set({ position }).where(active(id)),
           ),
         )
         .pipe(Effect.orDie);
     });
 
-    return BusinessRepository.of({ create, delete: remove, findAll, findById, update, reorder });
+    return BusinessRepository.of({
+      findAll,
+      findArchived,
+      findById,
+      create,
+      update,
+      archive,
+      restore,
+      delete: remove,
+      reorder,
+    });
   }),
 );

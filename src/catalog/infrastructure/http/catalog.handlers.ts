@@ -1,4 +1,5 @@
 import { Api } from "#src/_shared/http/api.ts";
+import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
 import { createService } from "#src/catalog/application/use-cases/create-service.use-case.ts";
@@ -7,11 +8,13 @@ import { deleteService } from "#src/catalog/application/use-cases/delete-service
 import { deleteServiceCategory } from "#src/catalog/application/use-cases/delete-service-category.use-case.ts";
 import { getCatalog } from "#src/catalog/application/use-cases/get-catalog.use-case.ts";
 import { reorderServiceCategories } from "#src/catalog/application/use-cases/reorder-service-categories.use-case.ts";
+import { restoreService } from "#src/catalog/application/use-cases/restore-service.use-case.ts";
 import { reorderServices } from "#src/catalog/application/use-cases/reorder-services.use-case.ts";
 import { updateService } from "#src/catalog/application/use-cases/update-service.use-case.ts";
 import { updateServiceCategory } from "#src/catalog/application/use-cases/update-service-category.use-case.ts";
 import type { Service } from "#src/catalog/domain/service.entity.ts";
 import type { ServiceCategory } from "#src/catalog/domain/service-category.entity.ts";
+import { DeleteServiceResultDto } from "#src/catalog/infrastructure/http/dtos/responses/delete-service-result.dto.ts";
 import {
   GetCatalogDto,
   GetCatalogSectionDto,
@@ -27,7 +30,9 @@ const toGetServiceCategoryDto = ({ id, name }: ServiceCategory) =>
 
 export const CatalogHandlersLive = HttpApiBuilder.group(Api, "catalog", (handlers) =>
   Effect.gen(function* () {
-    const ports = yield* Effect.context<BusinessRepository | CatalogRepository>();
+    const ports = yield* Effect.context<
+      BookingRepository | BusinessRepository | CatalogRepository
+    >();
     const run = Effect.provideContext(ports);
 
     return handlers.handleAll({
@@ -43,6 +48,7 @@ export const CatalogHandlersLive = HttpApiBuilder.group(Api, "catalog", (handler
               }),
           ),
           uncategorized: catalog.uncategorized.map(toGetServiceDto),
+          archived: catalog.archived.map(toGetServiceDto),
         });
       }),
 
@@ -99,7 +105,15 @@ export const CatalogHandlersLive = HttpApiBuilder.group(Api, "catalog", (handler
       deleteService: Effect.fn("catalog.deleteService")(function* ({
         params: { businessId, serviceId },
       }) {
-        yield* run(deleteService(businessId, serviceId));
+        return new DeleteServiceResultDto({
+          outcome: yield* run(deleteService(businessId, serviceId)),
+        });
+      }),
+
+      restoreService: Effect.fn("catalog.restoreService")(function* ({
+        params: { businessId, serviceId },
+      }) {
+        return toGetServiceDto(yield* run(restoreService(businessId, serviceId)));
       }),
     });
   }),

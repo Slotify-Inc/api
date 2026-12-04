@@ -1,3 +1,4 @@
+import type { ServiceId } from "#src/catalog/domain/service.entity.ts";
 import type {
   Booking,
   BookingId,
@@ -17,6 +18,7 @@ import type {
   CustomerUpdate,
 } from "#src/bookings/domain/customer.entity.ts";
 import type { BusinessId } from "#src/businesses/domain/business.entity.ts";
+import type { EmployeeId } from "#src/employees/domain/employee.entity.ts";
 import { Context, type DateTime, type Effect, type Option } from "effect";
 
 export class BookingRepository extends Context.Service<
@@ -27,6 +29,14 @@ export class BookingRepository extends Context.Service<
       from: DateTime.Utc,
       to: DateTime.Utc,
     ) => Effect.Effect<Booking[]>;
+    readonly hasAppointments: (
+      businessId: BusinessId,
+      filter: {
+        readonly employeeId?: EmployeeId;
+        readonly serviceId?: ServiceId;
+        readonly endingAfter?: DateTime.Utc;
+      },
+    ) => Effect.Effect<boolean>;
     readonly findById: (
       businessId: BusinessId,
       id: BookingId,

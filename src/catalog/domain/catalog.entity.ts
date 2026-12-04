@@ -3,7 +3,11 @@ import type { ServiceCategory } from "#src/catalog/domain/service-category.entit
 
 export type CatalogSection = { readonly category: ServiceCategory; readonly services: Service[] };
 
-export type Catalog = { readonly sections: CatalogSection[]; readonly uncategorized: Service[] };
+export type Catalog = {
+  readonly sections: CatalogSection[];
+  readonly uncategorized: Service[];
+  readonly archived: Service[];
+};
 
 export const isPermutationOf = (expected: readonly string[], actual: readonly string[]) =>
   expected.length === actual.length &&

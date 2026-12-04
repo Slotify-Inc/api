@@ -32,9 +32,13 @@ export class Employee extends Schema.Class<Employee>("Employee")({
   openingHours: Schema.NullOr(OpeningHours),
   serviceIds: Schema.Array(ServiceId),
   position: Schema.Int,
+  archived: Schema.Boolean,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }) {}
+
+export const EmployeeRemoval = Schema.Literals(["deleted", "archived"]);
+export type EmployeeRemoval = typeof EmployeeRemoval.Type;
 
 export type CreateEmployee = Pick<
   Employee,

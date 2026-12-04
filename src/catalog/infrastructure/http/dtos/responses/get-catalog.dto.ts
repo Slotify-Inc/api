@@ -12,4 +12,5 @@ export class GetCatalogSectionDto extends Schema.Class<GetCatalogSectionDto>(
 export class GetCatalogDto extends Schema.Class<GetCatalogDto>("GetCatalogDto")({
   categories: Schema.Array(GetCatalogSectionDto),
   uncategorized: Schema.Array(GetServiceDto),
+  archived: Schema.Array(GetServiceDto),
 }) {}
