@@ -1,0 +1,147 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "50d885e2-4751-4dad-95ab-bf98de1df637",
+  "prevIds": [
+    "e8adae62-51d5-45fe-bbc2-11f6479a957b"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "bookings",
+        "paid_amount_cents"
+      ],
+      "writes": [
+        "s|col|public.bookings.paid_amount_cents",
+        "n|col|public.bookings.paid_amount_cents",
+        "e|col|public.bookings.paid_amount_cents"
+      ],
+      "reads": [
+        "n|tbl|public.bookings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "bookings",
+        "payment_method"
+      ],
+      "writes": [
+        "s|col|public.bookings.payment_method",
+        "n|col|public.bookings.payment_method",
+        "e|col|public.bookings.payment_method"
+      ],
+      "reads": [
+        "n|tbl|public.bookings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "bookings",
+        "paid_at"
+      ],
+      "writes": [
+        "s|col|public.bookings.paid_at",
+        "n|col|public.bookings.paid_at",
+        "e|col|public.bookings.paid_at"
+      ],
+      "reads": [
+        "n|tbl|public.bookings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "bookings"
+      ],
+      "writes": [
+        "s|ck|public.bookings.bookings_payment_complete",
+        "n|ck|public.bookings.bookings_payment_complete",
+        "e|ck|public.bookings.bookings_payment_complete",
+        "n|con|public.bookings.bookings_payment_complete"
+      ],
+      "reads": [
+        "n|tbl|public.bookings",
+        "n|sch|public",
+        "n|col|public.bookings.payment_method",
+        "n|col|public.bookings.paid_amount_cents",
+        "n|col|public.bookings.paid_at",
+        "n|col|public.bookings.kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bookings",
+        "name": "paid_amount_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bookings",
+        "name": "payment_method",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bookings",
+        "name": "paid_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "bookings",
+        "name": "bookings_payment_complete",
+        "value": "(\"payment_method\" is null and \"paid_amount_cents\" is null and \"paid_at\" is null) or (\"kind\" = 'appointment' and \"payment_method\" in ('cash', 'card', 'check') and \"paid_amount_cents\" >= 0 and \"paid_at\" is not null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

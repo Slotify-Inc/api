@@ -6,6 +6,7 @@ import {
   BookingId,
   type BookingKind,
   type CreateBooking,
+  Payment,
 } from "#src/bookings/domain/booking.entity.ts";
 import {
   BookingConflictError,
@@ -29,7 +30,7 @@ import { ServiceId } from "#src/catalog/domain/service.entity.ts";
 import { EmployeeId } from "#src/employees/domain/employee.entity.ts";
 import { UserId } from "#src/users/domain/user.entity.ts";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import { DateTime, Effect, Layer } from "effect";
+import { DateTime, Effect, Layer, Option } from "effect";
 
 const toBooking = (row: BookingRow): Booking =>
   new Booking({
@@ -44,6 +45,14 @@ const toBooking = (row: BookingRow): Booking =>
     note: row.note,
     startsAt: DateTime.fromDateUnsafe(row.startsAt),
     endsAt: DateTime.fromDateUnsafe(row.endsAt),
+    payment:
+      row.paymentMethod === null || row.paidAmountCents === null || row.paidAt === null
+        ? null
+        : new Payment({
+            amountCents: row.paidAmountCents,
+            method: row.paymentMethod,
+            paidAt: DateTime.fromDateUnsafe(row.paidAt),
+          }),
     createdAt: DateTime.fromDateUnsafe(row.createdAt),
     updatedAt: DateTime.fromDateUnsafe(row.updatedAt),
   });
@@ -82,6 +91,18 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
         .orderBy(asc(bookingsTable.startsAt))
         .pipe(Effect.orDie);
       return rows.map(toBooking);
+    });
+
+    const findById = Effect.fn("BookingRepository.findById")(function* (
+      businessId: BusinessId,
+      id: BookingId,
+    ) {
+      const [row] = yield* db
+        .select()
+        .from(bookingsTable)
+        .where(and(eq(bookingsTable.id, id), eq(bookingsTable.businessId, businessId)))
+        .pipe(Effect.orDie);
+      return Option.fromNullishOr(row).pipe(Option.map(toBooking));
     });
 
     const toRow = (data: CreateBooking) => ({
@@ -132,6 +153,32 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
         .pipe(Effect.catchTag("EffectDrizzleQueryError", onOverlap));
       if (row === undefined)
         return yield* new BookingNotFoundError({ message: "Booking not found" });
+      return toBooking(row);
+    });
+
+    const setPayment = Effect.fn("BookingRepository.setPayment")(function* (
+      businessId: BusinessId,
+      id: BookingId,
+      payment: Payment | null,
+    ) {
+      const [row] = yield* db
+        .update(bookingsTable)
+        .set({
+          paidAmountCents: payment?.amountCents ?? null,
+          paymentMethod: payment?.method ?? null,
+          paidAt: payment === null ? null : DateTime.toDateUtc(payment.paidAt),
+        })
+        .where(
+          and(
+            eq(bookingsTable.id, id),
+            eq(bookingsTable.businessId, businessId),
+            eq(bookingsTable.kind, "appointment"),
+          ),
+        )
+        .returning()
+        .pipe(Effect.orDie);
+      if (row === undefined)
+        return yield* new BookingNotFoundError({ message: "Appointment not found" });
       return toBooking(row);
     });
 
@@ -237,8 +284,10 @@ export const DrizzleBookingRepositoryLive = Layer.effect(
 
     return BookingRepository.of({
       findBetween,
+      findById,
       create,
       update,
+      setPayment,
       delete: remove,
       findCustomers,
       updateCustomer,

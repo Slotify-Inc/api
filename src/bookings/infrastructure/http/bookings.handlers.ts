@@ -1,5 +1,8 @@
 import { Api } from "#src/_shared/http/api.ts";
 import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
+import { cancelPayment } from "#src/bookings/application/use-cases/cancel-payment.use-case.ts";
+import { getAccounting } from "#src/bookings/application/use-cases/get-accounting.use-case.ts";
+import { payBooking } from "#src/bookings/application/use-cases/pay-booking.use-case.ts";
 import { createAppointment } from "#src/bookings/application/use-cases/create-appointment.use-case.ts";
 import { createBlock } from "#src/bookings/application/use-cases/create-block.use-case.ts";
 import { deleteBooking } from "#src/bookings/application/use-cases/delete-booking.use-case.ts";
@@ -9,6 +12,7 @@ import { getBookings } from "#src/bookings/application/use-cases/get-bookings.us
 import { getCustomers } from "#src/bookings/application/use-cases/get-customers.use-case.ts";
 import { updateCustomer } from "#src/bookings/application/use-cases/update-customer.use-case.ts";
 import type { Booking } from "#src/bookings/domain/booking.entity.ts";
+import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-accounting.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
 import type { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
 import type { CatalogRepository } from "#src/catalog/application/ports/catalog.repository.ts";
@@ -95,6 +99,30 @@ export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handl
         params: { businessId, bookingId },
       }) {
         yield* run(deleteBooking(businessId, bookingId));
+      }),
+
+      payBooking: Effect.fn("bookings.payBooking")(function* ({
+        params: { businessId, bookingId },
+        payload,
+      }) {
+        return toGetBookingDto(yield* run(payBooking(businessId, bookingId, payload)));
+      }),
+
+      cancelPayment: Effect.fn("bookings.cancelPayment")(function* ({
+        params: { businessId, bookingId },
+      }) {
+        return toGetBookingDto(yield* run(cancelPayment(businessId, bookingId)));
+      }),
+
+      getAccounting: Effect.fn("bookings.getAccounting")(function* ({
+        params: { businessId },
+        query: { year },
+      }) {
+        const accounting = yield* run(getAccounting(businessId, year));
+        return new GetAccountingDto({
+          ...accounting,
+          unpaid: accounting.unpaid.map(toGetBookingDto),
+        });
       }),
     });
   }),

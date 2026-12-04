@@ -3,7 +3,7 @@ import { servicesTable } from "#src/catalog/infrastructure/database/services.tab
 import { employeesTable } from "#src/employees/infrastructure/database/employees.table.ts";
 import { usersTable } from "#src/users/infrastructure/database/users.table.ts";
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const BOOKINGS_NO_OVERLAP_CONSTRAINT = "bookings_employee_no_overlap";
 
@@ -25,6 +25,9 @@ export const bookingsTable = pgTable(
     note: text().notNull().default(""),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    paidAmountCents: integer("paid_amount_cents"),
+    paymentMethod: text("payment_method").$type<"cash" | "card" | "check">(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -35,6 +38,10 @@ export const bookingsTable = pgTable(
     index("bookings_business_starts_at_idx").on(table.businessId, table.startsAt),
     index("bookings_customer_id_idx").on(table.customerId),
     check("bookings_ends_after_starts", sql`${table.endsAt} > ${table.startsAt}`),
+    check(
+      "bookings_payment_complete",
+      sql`(${table.paymentMethod} is null and ${table.paidAmountCents} is null and ${table.paidAt} is null) or (${table.kind} = 'appointment' and ${table.paymentMethod} in ('cash', 'card', 'check') and ${table.paidAmountCents} >= 0 and ${table.paidAt} is not null)`,
+    ),
   ],
 );
 

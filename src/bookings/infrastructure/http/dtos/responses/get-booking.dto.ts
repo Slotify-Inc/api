@@ -12,4 +12,5 @@ export class GetBookingDto extends Schema.Class<GetBookingDto>("GetBookingDto")(
   note: Booking.fields.note,
   startsAt: Booking.fields.startsAt,
   endsAt: Booking.fields.endsAt,
+  payment: Booking.fields.payment,
 }) {}

@@ -13,6 +13,19 @@ export const CustomerName = Schema.String.check(Schema.isMinLength(1), Schema.is
 export const CustomerPhone = Schema.String.check(Schema.isMaxLength(30));
 export const BookingNote = Schema.String.check(Schema.isMaxLength(500));
 
+export const PaymentMethod = Schema.Literals(["cash", "card", "check"]);
+export type PaymentMethod = typeof PaymentMethod.Type;
+
+export const AmountCents = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000_000 }));
+
+export class Payment extends Schema.Class<Payment>("Payment")({
+  amountCents: AmountCents,
+  method: PaymentMethod,
+  paidAt: Schema.DateTimeUtc,
+}) {}
+
+export type NewPayment = Pick<Payment, "amountCents" | "method">;
+
 export class Booking extends Schema.Class<Booking>("Booking")({
   id: BookingId,
   businessId: BusinessId,
@@ -25,11 +38,15 @@ export class Booking extends Schema.Class<Booking>("Booking")({
   note: BookingNote,
   startsAt: Schema.DateTimeUtc,
   endsAt: Schema.DateTimeUtc,
+  payment: Schema.NullOr(Payment),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }) {}
 
-export type CreateBooking = Omit<Booking, "id" | "businessId" | "createdAt" | "updatedAt">;
+export type CreateBooking = Omit<
+  Booking,
+  "id" | "businessId" | "payment" | "createdAt" | "updatedAt"
+>;
 
 export type NewAppointment = {
   readonly serviceId: ServiceId;

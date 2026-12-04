@@ -236,8 +236,10 @@ const TestLayer = Layer.mergeAll(
     BookingRepository,
     BookingRepository.of({
       findBetween: () => Effect.succeed([]),
+      findById: () => Effect.die("unused"),
       create: () => Effect.die("unused"),
       update: () => Effect.die("unused"),
+      setPayment: () => Effect.die("unused"),
       delete: () => Effect.die("unused"),
       findCustomers: () => Effect.die("unused"),
       updateCustomer: () => Effect.die("unused"),

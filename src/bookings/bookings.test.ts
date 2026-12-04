@@ -7,7 +7,11 @@ import { updateBlock } from "#src/bookings/application/use-cases/update-block.us
 import { getBookings } from "#src/bookings/application/use-cases/get-bookings.use-case.ts";
 import { getCustomers } from "#src/bookings/application/use-cases/get-customers.use-case.ts";
 import { updateCustomer } from "#src/bookings/application/use-cases/update-customer.use-case.ts";
-import { Booking, BookingId } from "#src/bookings/domain/booking.entity.ts";
+import { cancelPayment } from "#src/bookings/application/use-cases/cancel-payment.use-case.ts";
+import { getAccounting } from "#src/bookings/application/use-cases/get-accounting.use-case.ts";
+import { payBooking } from "#src/bookings/application/use-cases/pay-booking.use-case.ts";
+import { summarizeAccounting } from "#src/bookings/domain/accounting.ts";
+import { Booking, BookingId, Payment } from "#src/bookings/domain/booking.entity.ts";
 import {
   BookingConflictError,
   BookingNotFoundError,
@@ -78,6 +82,12 @@ const InMemoryBookingRepository = Layer.effect(
               DateTime.isLessThan(from, booking.endsAt),
           ),
         ),
+      findById: (businessId, id) =>
+        Effect.succeed(
+          Option.fromNullishOr(store.get(id)).pipe(
+            Option.filter((booking) => booking.businessId === businessId),
+          ),
+        ),
       create: (businessId, data) => {
         const overlaps = [...store.values()].some(
           (booking) =>
@@ -91,6 +101,7 @@ const InMemoryBookingRepository = Layer.effect(
           ...data,
           id: BookingId.make(crypto.randomUUID()),
           businessId,
+          payment: null,
           createdAt: LONG_AGO,
           updatedAt: LONG_AGO,
         });
@@ -111,6 +122,14 @@ const InMemoryBookingRepository = Layer.effect(
         if (overlaps)
           return Effect.fail(new BookingConflictError({ message: "Overlapping booking" }));
         const booking = new Booking({ ...current, ...data });
+        store.set(id, booking);
+        return Effect.succeed(booking);
+      },
+      setPayment: (businessId, id, payment) => {
+        const current = store.get(id);
+        if (current?.businessId !== businessId || current.kind !== "appointment")
+          return Effect.fail(new BookingNotFoundError({ message: "Appointment not found" }));
+        const booking = new Booking({ ...current, payment });
         store.set(id, booking);
         return Effect.succeed(booking);
       },
@@ -424,8 +443,10 @@ const CustomerTestLayer = (calls: { search?: CustomerSearch; update?: CustomerUp
       BookingRepository,
       BookingRepository.of({
         findBetween: () => Effect.die("unused"),
+        findById: () => Effect.die("unused"),
         create: () => Effect.die("unused"),
         update: () => Effect.die("unused"),
+        setPayment: () => Effect.die("unused"),
         delete: () => Effect.die("unused"),
         findCustomers: (_, query) =>
           Effect.sync(() => {
@@ -493,4 +514,108 @@ describe("customers", () => {
       expect(missing._tag).toBe("CustomerNotFoundError");
     }).pipe(Effect.provide(CustomerTestLayer(calls)));
   });
+});
+
+describe("payBooking and cancelPayment", () => {
+  it.effect("records the amount and method, then refuses to delete until cancelled", () =>
+    Effect.gen(function* () {
+      const booking = yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id });
+      const paid = yield* payBooking(BUSINESS_ID, booking.id, {
+        amountCents: 2000,
+        method: "cash",
+      });
+      expect([paid.payment?.amountCents, paid.payment?.method]).toEqual([2000, "cash"]);
+      const blocked = yield* Effect.flip(deleteBooking(BUSINESS_ID, booking.id));
+      expect(blocked._tag).toBe("BookingPaidError");
+      const unpaid = yield* cancelPayment(BUSINESS_ID, booking.id);
+      expect(unpaid.payment).toBeNull();
+      yield* deleteBooking(BUSINESS_ID, booking.id);
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+
+  it.effect("only pays appointments of this business", () =>
+    Effect.gen(function* () {
+      const block = yield* createBlock(BUSINESS_ID, { employeeId: lea.id, date: MONDAY });
+      const onBlock = yield* Effect.flip(
+        payBooking(BUSINESS_ID, block.id, { amountCents: 0, method: "card" }),
+      );
+      const unknown = yield* Effect.flip(
+        payBooking(BUSINESS_ID, BookingId.make(crypto.randomUUID()), {
+          amountCents: 0,
+          method: "card",
+        }),
+      );
+      expect([onBlock._tag, unknown._tag]).toEqual([
+        "BookingNotFoundError",
+        "BookingNotFoundError",
+      ]);
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+});
+
+describe("accounting", () => {
+  const at = (iso: string, payment: Payment | null, employeeId = lea.id) =>
+    new Booking({
+      id: BookingId.make(crypto.randomUUID()),
+      businessId: BUSINESS_ID,
+      employeeId,
+      kind: "appointment",
+      serviceId: SERVICE_ID,
+      customerId: null,
+      customerName: "Inès",
+      customerPhone: null,
+      note: "",
+      startsAt: DateTime.makeUnsafe(iso),
+      endsAt: DateTime.add(DateTime.makeUnsafe(iso), { minutes: 30 }),
+      payment,
+      createdAt: LONG_AGO,
+      updatedAt: LONG_AGO,
+    });
+  const paid = (amountCents: number, method: Payment["method"]) =>
+    new Payment({ amountCents, method, paidAt: LONG_AGO });
+
+  it("sums per local month and method, compares with last year, lists the past unpaid", () => {
+    const accounting = summarizeAccounting({
+      year: 2026,
+      timezone: "Europe/Paris",
+      now: DateTime.makeUnsafe("2026-06-15T12:00:00Z"),
+      appointments: [
+        at("2025-12-31T23:30:00Z", paid(1000, "cash")),
+        at("2026-01-10T09:00:00Z", paid(2500, "card"), sam.id),
+        at("2026-01-11T09:00:00Z", paid(500, "check")),
+        at("2025-01-20T09:00:00Z", paid(4000, "card")),
+        at("2026-03-01T09:00:00Z", null),
+        at("2026-07-01T09:00:00Z", null),
+        at("2027-01-01T09:00:00Z", paid(9900, "cash")),
+      ],
+    });
+    const january = accounting.months[0]!;
+    expect([
+      january.revenueCents,
+      january.cashCents,
+      january.cardCents,
+      january.checkCents,
+    ]).toEqual([4000, 1000, 2500, 500]);
+    expect([january.paidCount, january.appointmentCount, january.previousRevenueCents]).toEqual([
+      3, 3, 4000,
+    ]);
+    expect(accounting.months.reduce((sum, month) => sum + month.revenueCents, 0)).toBe(4000);
+    expect(accounting.byEmployee.map((share) => [share.employeeId, share.revenueCents])).toEqual([
+      [sam.id, 2500],
+      [lea.id, 1500],
+    ]);
+    expect(accounting.byService).toHaveLength(1);
+    expect([accounting.unpaidCount, accounting.months[6]!.appointmentCount]).toEqual([1, 1]);
+  });
+
+  it.effect("reads the appointments of the year and the previous one", () =>
+    Effect.gen(function* () {
+      const booking = yield* createAppointment(BUSINESS_ID, { ...appointment, employeeId: lea.id });
+      yield* payBooking(BUSINESS_ID, booking.id, { amountCents: 2500, method: "card" });
+      const accounting = yield* getAccounting(BUSINESS_ID, 2099);
+      const nextYear = yield* getAccounting(BUSINESS_ID, 2100);
+      expect(accounting.months[11]!.revenueCents).toBe(2500);
+      expect(nextYear.months[11]!.previousRevenueCents).toBe(2500);
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
 });

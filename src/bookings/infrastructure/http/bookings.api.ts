@@ -4,14 +4,18 @@ import { BookingId } from "#src/bookings/domain/booking.entity.ts";
 import {
   BookingConflictError,
   BookingNotFoundError,
+  BookingPaidError,
   CustomerNotFoundError,
   InvalidBookingTimeError,
   ServiceNotOfferedError,
 } from "#src/bookings/domain/booking.errors.ts";
+import { AccountingYear } from "#src/bookings/domain/accounting.ts";
 import { CustomerKey } from "#src/bookings/domain/customer.entity.ts";
 import { CreateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/create-appointment.dto.ts";
 import { CreateBlockDto } from "#src/bookings/infrastructure/http/dtos/requests/create-block.dto.ts";
 import { UpdateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/update-appointment.dto.ts";
+import { PayBookingDto } from "#src/bookings/infrastructure/http/dtos/requests/pay-booking.dto.ts";
+import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-accounting.dto.ts";
 import { UpdateCustomerDto } from "#src/bookings/infrastructure/http/dtos/requests/update-customer.dto.ts";
 import { GetCustomerPageDto } from "#src/bookings/infrastructure/http/dtos/responses/get-customer.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
@@ -138,9 +142,42 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
       ),
     HttpApiEndpoint.delete("deleteBooking", "/bookings/:bookingId", {
       params: { ...business, bookingId: BookingId },
+      error: [BookingNotFoundError, BookingPaidError],
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Delete an appointment or a block; a paid appointment needs its payment cancelled first",
+      ),
+    HttpApiEndpoint.put("payBooking", "/bookings/:bookingId/payment", {
+      params: { ...business, bookingId: BookingId },
+      payload: PayBookingDto,
+      success: GetBookingDto,
       error: BookingNotFoundError,
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Delete an appointment or a block"),
+      .annotate(OpenApi.Summary, "Record or correct how much an appointment was paid, and how"),
+    HttpApiEndpoint.delete("cancelPayment", "/bookings/:bookingId/payment", {
+      params: { ...business, bookingId: BookingId },
+      success: GetBookingDto,
+      error: BookingNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(OpenApi.Summary, "Mark an appointment as unpaid again"),
+    HttpApiEndpoint.get("getAccounting", "/accounting", {
+      params: business,
+      query: {
+        year: Schema.NumberFromString.pipe(Schema.decodeTo(AccountingYear)).annotate({
+          examples: [2026],
+        }),
+      },
+      success: GetAccountingDto,
+      error: BusinessNotFoundError,
+    })
+      .middleware(AdminAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Revenue of a year per local month of the appointment (with the previous year), per employee and service, and the past appointments left unpaid (latest 50)",
+      ),
   )
   .prefix("/businesses/:businessId") {}

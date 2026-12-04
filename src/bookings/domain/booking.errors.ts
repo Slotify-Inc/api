@@ -29,3 +29,9 @@ export class CustomerNotFoundError extends Schema.TaggedError<CustomerNotFoundEr
   { message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
+
+export class BookingPaidError extends Schema.TaggedError<BookingPaidError>()(
+  "BookingPaidError",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}

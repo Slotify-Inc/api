@@ -3,6 +3,7 @@ import type {
   BookingId,
   BookingKind,
   CreateBooking,
+  Payment,
 } from "#src/bookings/domain/booking.entity.ts";
 import type {
   BookingConflictError,
@@ -16,7 +17,7 @@ import type {
   CustomerUpdate,
 } from "#src/bookings/domain/customer.entity.ts";
 import type { BusinessId } from "#src/businesses/domain/business.entity.ts";
-import { Context, type DateTime, type Effect } from "effect";
+import { Context, type DateTime, type Effect, type Option } from "effect";
 
 export class BookingRepository extends Context.Service<
   BookingRepository,
@@ -26,6 +27,10 @@ export class BookingRepository extends Context.Service<
       from: DateTime.Utc,
       to: DateTime.Utc,
     ) => Effect.Effect<Booking[]>;
+    readonly findById: (
+      businessId: BusinessId,
+      id: BookingId,
+    ) => Effect.Effect<Option.Option<Booking>>;
     readonly create: (
       businessId: BusinessId,
       data: CreateBooking,
@@ -36,6 +41,11 @@ export class BookingRepository extends Context.Service<
       kind: typeof BookingKind.Type,
       data: CreateBooking,
     ) => Effect.Effect<Booking, BookingNotFoundError | BookingConflictError>;
+    readonly setPayment: (
+      businessId: BusinessId,
+      id: BookingId,
+      payment: Payment | null,
+    ) => Effect.Effect<Booking, BookingNotFoundError>;
     readonly delete: (
       businessId: BusinessId,
       id: BookingId,
