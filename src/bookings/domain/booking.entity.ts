@@ -59,6 +59,10 @@ export type NewAppointment = {
   readonly note?: string;
 };
 
+export type OnlineAppointment = Omit<NewAppointment, "customerId" | "customerPhone"> & {
+  readonly customerPhone: string;
+};
+
 export type ExistingAppointment = NewAppointment & { readonly employeeId: EmployeeId };
 
 export type NewBlock = {

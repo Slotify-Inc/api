@@ -1,4 +1,7 @@
-import { AdminAuth } from "#src/auth/infrastructure/http/authentication.middleware.ts";
+import {
+  AdminAuth,
+  OptionalAuth,
+} from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { LocalDate } from "#src/availability/domain/availability.ts";
 import { BookingId } from "#src/bookings/domain/booking.entity.ts";
 import {
@@ -13,12 +16,14 @@ import {
 import { AccountingYear } from "#src/bookings/domain/accounting.ts";
 import { CustomerKey } from "#src/bookings/domain/customer.entity.ts";
 import { CreateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/create-appointment.dto.ts";
+import { BookOnlineDto } from "#src/bookings/infrastructure/http/dtos/requests/book-online.dto.ts";
 import { CreateBlockDto } from "#src/bookings/infrastructure/http/dtos/requests/create-block.dto.ts";
 import { UpdateAppointmentDto } from "#src/bookings/infrastructure/http/dtos/requests/update-appointment.dto.ts";
 import { PayBookingDto } from "#src/bookings/infrastructure/http/dtos/requests/pay-booking.dto.ts";
 import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-accounting.dto.ts";
 import { UpdateCustomerDto } from "#src/bookings/infrastructure/http/dtos/requests/update-customer.dto.ts";
 import { GetCustomerPageDto } from "#src/bookings/infrastructure/http/dtos/responses/get-customer.dto.ts";
+import { GetOnlineBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-online-booking.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
 import {
   GetClosureDto,
@@ -68,6 +73,25 @@ export class BookingsApi extends HttpApiGroup.make("bookings")
       .annotate(
         OpenApi.Summary,
         "Book a service at a local date and time; without employeeId, assigns the first free employee",
+      ),
+    HttpApiEndpoint.post("bookOnline", "/bookings/online", {
+      params: business,
+      payload: BookOnlineDto,
+      success: GetOnlineBookingDto,
+      error: [
+        BusinessNotFoundError,
+        ServiceNotFoundError,
+        EmployeeNotFoundError,
+        BookingConflictError,
+        InvalidBookingTimeError,
+        ServiceNotOfferedError,
+        UserNotFoundError,
+      ],
+    })
+      .middleware(OptionalAuth)
+      .annotate(
+        OpenApi.Summary,
+        "Book a free slot as a customer; signed in, the appointment is linked to the account",
       ),
     HttpApiEndpoint.post("createBlock", "/bookings/blocks", {
       params: business,

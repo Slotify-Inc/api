@@ -12,6 +12,7 @@ import { CreateEmployeeDto } from "#src/employees/infrastructure/http/dtos/reque
 import { OrderEmployeesDto } from "#src/employees/infrastructure/http/dtos/requests/order-employees.dto.ts";
 import { DeleteEmployeeResultDto } from "#src/employees/infrastructure/http/dtos/responses/delete-employee-result.dto.ts";
 import { UpdateEmployeeDto } from "#src/employees/infrastructure/http/dtos/requests/update-employee.dto.ts";
+import { GetPublicEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-public-employee.dto.ts";
 import { GetEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-employee.dto.ts";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
@@ -28,6 +29,11 @@ export class EmployeesApi extends HttpApiGroup.make("employees")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Get a business's employees, in order"),
+    HttpApiEndpoint.get("getPublicEmployees", "/employees/public", {
+      params: business,
+      success: Schema.Array(GetPublicEmployeeDto),
+      error: BusinessNotFoundError,
+    }).annotate(OpenApi.Summary, "Get the employees customers can book, in order"),
     HttpApiEndpoint.post("createEmployee", "/employees", {
       params: business,
       payload: CreateEmployeeDto,

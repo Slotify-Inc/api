@@ -17,6 +17,7 @@ import { UpdateServiceDto } from "#src/catalog/infrastructure/http/dtos/requests
 import { GetCatalogDto } from "#src/catalog/infrastructure/http/dtos/responses/get-catalog.dto.ts";
 import { DeleteServiceResultDto } from "#src/catalog/infrastructure/http/dtos/responses/delete-service-result.dto.ts";
 import { GetServiceCategoryDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service-category.dto.ts";
+import { GetPublicCatalogDto } from "#src/catalog/infrastructure/http/dtos/responses/get-public-catalog.dto.ts";
 import { GetServiceDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service.dto.ts";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
@@ -33,6 +34,14 @@ export class CatalogApi extends HttpApiGroup.make("catalog")
     })
       .middleware(AdminAuth)
       .annotate(OpenApi.Summary, "Get a business's services grouped by category, in order"),
+    HttpApiEndpoint.get("getPublicCatalog", "/catalog/public", {
+      params: business,
+      success: GetPublicCatalogDto,
+      error: BusinessNotFoundError,
+    }).annotate(
+      OpenApi.Summary,
+      "Get the services shown to customers, grouped by category, without empty categories",
+    ),
     HttpApiEndpoint.post("createCategory", "/categories", {
       params: business,
       payload: CreateServiceCategoryDto,

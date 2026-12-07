@@ -5,12 +5,14 @@ import type { CatalogRepository } from "#src/catalog/application/ports/catalog.r
 import type { EmployeeRepository } from "#src/employees/application/ports/employee.repository.ts";
 import { createEmployee } from "#src/employees/application/use-cases/create-employee.use-case.ts";
 import { deleteEmployee } from "#src/employees/application/use-cases/delete-employee.use-case.ts";
+import { getBookableEmployees } from "#src/employees/application/use-cases/get-bookable-employees.use-case.ts";
 import { getEmployees } from "#src/employees/application/use-cases/get-employees.use-case.ts";
 import { restoreEmployee } from "#src/employees/application/use-cases/restore-employee.use-case.ts";
 import { reorderEmployees } from "#src/employees/application/use-cases/reorder-employees.use-case.ts";
 import { updateEmployee } from "#src/employees/application/use-cases/update-employee.use-case.ts";
 import type { Employee } from "#src/employees/domain/employee.entity.ts";
 import { DeleteEmployeeResultDto } from "#src/employees/infrastructure/http/dtos/responses/delete-employee-result.dto.ts";
+import { GetPublicEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-public-employee.dto.ts";
 import { GetEmployeeDto } from "#src/employees/infrastructure/http/dtos/responses/get-employee.dto.ts";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
@@ -27,6 +29,14 @@ export const EmployeesHandlersLive = HttpApiBuilder.group(Api, "employees", (han
     return handlers.handleAll({
       getEmployees: Effect.fn("employees.getEmployees")(function* ({ params: { businessId } }) {
         return (yield* run(getEmployees(businessId))).map(toGetEmployeeDto);
+      }),
+
+      getPublicEmployees: Effect.fn("employees.getPublicEmployees")(function* ({
+        params: { businessId },
+      }) {
+        return (yield* run(getBookableEmployees(businessId))).map(
+          (employee) => new GetPublicEmployeeDto(employee),
+        );
       }),
 
       createEmployee: Effect.fn("employees.createEmployee")(function* ({

@@ -1,4 +1,5 @@
 import { Api } from "#src/_shared/http/api.ts";
+import { MaybeCurrentUser } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import type { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import type { ClosureRepository } from "#src/bookings/application/ports/closure.repository.ts";
 import { closeRegister } from "#src/bookings/application/use-cases/close-register.use-case.ts";
@@ -6,6 +7,7 @@ import { getClosures } from "#src/bookings/application/use-cases/get-closures.us
 import { cancelPayment } from "#src/bookings/application/use-cases/cancel-payment.use-case.ts";
 import { getAccounting } from "#src/bookings/application/use-cases/get-accounting.use-case.ts";
 import { payBooking } from "#src/bookings/application/use-cases/pay-booking.use-case.ts";
+import { bookOnline } from "#src/bookings/application/use-cases/book-online.use-case.ts";
 import { createAppointment } from "#src/bookings/application/use-cases/create-appointment.use-case.ts";
 import { createBlock } from "#src/bookings/application/use-cases/create-block.use-case.ts";
 import { deleteBooking } from "#src/bookings/application/use-cases/delete-booking.use-case.ts";
@@ -17,6 +19,7 @@ import { updateCustomer } from "#src/bookings/application/use-cases/update-custo
 import type { Booking } from "#src/bookings/domain/booking.entity.ts";
 import type { Closure } from "#src/bookings/domain/closure.entity.ts";
 import { GetAccountingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-accounting.dto.ts";
+import { GetOnlineBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-online-booking.dto.ts";
 import { GetBookingDto } from "#src/bookings/infrastructure/http/dtos/responses/get-booking.dto.ts";
 import {
   GetClosureDto,
@@ -58,6 +61,11 @@ export const BookingsHandlersLive = HttpApiBuilder.group(Api, "bookings", (handl
         payload,
       }) {
         return toGetBookingDto(yield* run(createAppointment(businessId, payload)));
+      }),
+
+      bookOnline: Effect.fn("bookings.bookOnline")(function* ({ params: { businessId }, payload }) {
+        const customer = yield* MaybeCurrentUser;
+        return new GetOnlineBookingDto(yield* run(bookOnline(customer, businessId, payload)));
       }),
 
       createBlock: Effect.fn("bookings.createBlock")(function* ({

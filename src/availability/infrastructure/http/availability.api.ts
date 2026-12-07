@@ -10,15 +10,17 @@ import { EmployeeNotFoundError } from "#src/employees/domain/employee.errors.ts"
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
+const availabilityQuery = {
+  serviceId: ServiceId,
+  date: LocalDate.annotate({ examples: ["2026-12-14"] }),
+  employeeId: Schema.optionalKey(EmployeeId),
+};
+
 export class AvailabilityApi extends HttpApiGroup.make("availability")
   .add(
     HttpApiEndpoint.get("getAvailability", "/availability", {
       params: { businessId: BusinessId },
-      query: {
-        serviceId: ServiceId,
-        date: LocalDate.annotate({ examples: ["2026-12-14"] }),
-        employeeId: Schema.optionalKey(EmployeeId),
-      },
+      query: availabilityQuery,
       success: Schema.Array(GetSlotDto),
       error: [BusinessNotFoundError, ServiceNotFoundError, EmployeeNotFoundError],
     })
@@ -27,5 +29,14 @@ export class AvailabilityApi extends HttpApiGroup.make("availability")
         OpenApi.Summary,
         "Get the free start times of a service on a day, in the business's time zone, with the employees free at each",
       ),
+    HttpApiEndpoint.get("getPublicAvailability", "/availability/public", {
+      params: { businessId: BusinessId },
+      query: availabilityQuery,
+      success: Schema.Array(GetSlotDto),
+      error: [BusinessNotFoundError, ServiceNotFoundError, EmployeeNotFoundError],
+    }).annotate(
+      OpenApi.Summary,
+      "Get the free start times of a service customers can book online, on a local day",
+    ),
   )
   .prefix("/businesses/:businessId") {}

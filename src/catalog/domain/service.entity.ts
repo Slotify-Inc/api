@@ -24,6 +24,9 @@ export class Service extends Schema.Class<Service>("Service")({
   updatedAt: Schema.DateTimeUtc,
 }) {}
 
+export const isBookableOnline = (service: Service) =>
+  service.visible && service.bookable && !service.archived;
+
 export const ServiceRemoval = Schema.Literals(["deleted", "archived"]);
 export type ServiceRemoval = typeof ServiceRemoval.Type;
 

@@ -8,6 +8,7 @@ import { createService } from "#src/catalog/application/use-cases/create-service
 import { createServiceCategory } from "#src/catalog/application/use-cases/create-service-category.use-case.ts";
 import { deleteService } from "#src/catalog/application/use-cases/delete-service.use-case.ts";
 import { getCatalog } from "#src/catalog/application/use-cases/get-catalog.use-case.ts";
+import { getPublicCatalog } from "#src/catalog/application/use-cases/get-public-catalog.use-case.ts";
 import { reorderServiceCategories } from "#src/catalog/application/use-cases/reorder-service-categories.use-case.ts";
 import { reorderServices } from "#src/catalog/application/use-cases/reorder-services.use-case.ts";
 import { restoreService } from "#src/catalog/application/use-cases/restore-service.use-case.ts";
@@ -208,6 +209,22 @@ describe("catalog use cases", () => {
       expect(catalog.sections.map(({ category }) => category.name)).toEqual(["Cils", "Manucure"]);
       expect(names(catalog.sections[0]!.services)).toEqual(["Rehaussement"]);
       expect(names(catalog.uncategorized)).toEqual(["Diagnostic"]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("shows customers only visible services, without empty categories", () =>
+    Effect.gen(function* () {
+      const nails = yield* createServiceCategory(BUSINESS_ID, { name: "Manucure" });
+      const lashes = yield* createServiceCategory(BUSINESS_ID, { name: "Cils" });
+      yield* createService(BUSINESS_ID, haircut(nails.id, "Semi-permanent"));
+      yield* createService(BUSINESS_ID, { ...haircut(nails.id, "Dépose"), visible: false });
+      yield* createService(BUSINESS_ID, { ...haircut(lashes.id, "Rehaussement"), visible: false });
+      yield* createService(BUSINESS_ID, { ...haircut(null, "Diagnostic"), visible: false });
+
+      const catalog = yield* getPublicCatalog(BUSINESS_ID);
+      expect(catalog.sections.map(({ category }) => category.name)).toEqual(["Manucure"]);
+      expect(names(catalog.sections[0]!.services)).toEqual(["Semi-permanent"]);
+      expect(catalog.uncategorized).toEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

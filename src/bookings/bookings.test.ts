@@ -1,5 +1,6 @@
 import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import { createAppointment } from "#src/bookings/application/use-cases/create-appointment.use-case.ts";
+import { bookOnline } from "#src/bookings/application/use-cases/book-online.use-case.ts";
 import { createBlock } from "#src/bookings/application/use-cases/create-block.use-case.ts";
 import { deleteBooking } from "#src/bookings/application/use-cases/delete-booking.use-case.ts";
 import { updateAppointment } from "#src/bookings/application/use-cases/update-appointment.use-case.ts";
@@ -41,6 +42,7 @@ import { TestClock } from "effect/testing";
 
 const BUSINESS_ID = BusinessId.make(crypto.randomUUID());
 const SERVICE_ID = ServiceId.make(crypto.randomUUID());
+const HIDDEN_SERVICE_ID = ServiceId.make(crypto.randomUUID());
 const LONG_AGO = DateTime.makeUnsafe("2000-01-01T00:00:00Z");
 const MONDAY = "2099-12-14";
 
@@ -226,6 +228,21 @@ const TestLayer = Layer.mergeAll(
             createdAt: LONG_AGO,
             updatedAt: LONG_AGO,
           }),
+          new Service({
+            id: HIDDEN_SERVICE_ID,
+            businessId,
+            categoryId: null,
+            name: "Retouche",
+            description: "",
+            durationMinutes: 15,
+            priceCents: 0,
+            visible: false,
+            bookable: true,
+            position: 1,
+            archived: false,
+            createdAt: LONG_AGO,
+            updatedAt: LONG_AGO,
+          }),
         ]),
       createCategory: () => Effect.die("unused"),
       updateCategory: () => Effect.die("unused"),
@@ -365,6 +382,45 @@ describe("createAppointment", () => {
         createAppointment(BUSINESS_ID, { ...appointment, employeeId: newcomer.id }),
       );
       expect(error._tag).toBe("ServiceNotOfferedError");
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+});
+
+describe("bookOnline", () => {
+  const online = { ...appointment, customerPhone: "0612345678" };
+
+  it.effect("books a free slot, linked to the account when signed in", () =>
+    Effect.gen(function* () {
+      const guest = yield* bookOnline(Option.none(), BUSINESS_ID, online);
+      const member = yield* bookOnline(Option.some(customer), BUSINESS_ID, online);
+      expect([guest.employeeId, guest.customerId]).toEqual([lea.id, null]);
+      expect([member.employeeId, member.customerId]).toEqual([sam.id, customer.id]);
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+
+  it.effect("books the chosen employee only while they are free", () =>
+    Effect.gen(function* () {
+      const booking = yield* bookOnline(Option.none(), BUSINESS_ID, {
+        ...online,
+        employeeId: sam.id,
+      });
+      expect(booking.employeeId).toBe(sam.id);
+      const error = yield* Effect.flip(
+        bookOnline(Option.none(), BUSINESS_ID, { ...online, employeeId: sam.id }),
+      );
+      expect(error._tag).toBe("BookingConflictError");
+    }).pipe(Effect.provide(TestLayerWithUsers)),
+  );
+
+  it.effect("refuses a time outside the free slots and a service hidden from customers", () =>
+    Effect.gen(function* () {
+      const closed = yield* Effect.flip(
+        bookOnline(Option.none(), BUSINESS_ID, { ...online, time: "03:00" }),
+      );
+      const hidden = yield* Effect.flip(
+        bookOnline(Option.none(), BUSINESS_ID, { ...online, serviceId: HIDDEN_SERVICE_ID }),
+      );
+      expect([closed._tag, hidden._tag]).toEqual(["BookingConflictError", "ServiceNotFoundError"]);
     }).pipe(Effect.provide(TestLayerWithUsers)),
   );
 });

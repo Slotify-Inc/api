@@ -7,6 +7,7 @@ import { createServiceCategory } from "#src/catalog/application/use-cases/create
 import { deleteService } from "#src/catalog/application/use-cases/delete-service.use-case.ts";
 import { deleteServiceCategory } from "#src/catalog/application/use-cases/delete-service-category.use-case.ts";
 import { getCatalog } from "#src/catalog/application/use-cases/get-catalog.use-case.ts";
+import { getPublicCatalog } from "#src/catalog/application/use-cases/get-public-catalog.use-case.ts";
 import { reorderServiceCategories } from "#src/catalog/application/use-cases/reorder-service-categories.use-case.ts";
 import { restoreService } from "#src/catalog/application/use-cases/restore-service.use-case.ts";
 import { reorderServices } from "#src/catalog/application/use-cases/reorder-services.use-case.ts";
@@ -19,12 +20,18 @@ import {
   GetCatalogDto,
   GetCatalogSectionDto,
 } from "#src/catalog/infrastructure/http/dtos/responses/get-catalog.dto.ts";
+import {
+  GetPublicCatalogDto,
+  GetPublicCatalogSectionDto,
+  GetPublicServiceDto,
+} from "#src/catalog/infrastructure/http/dtos/responses/get-public-catalog.dto.ts";
 import { GetServiceDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service.dto.ts";
 import { GetServiceCategoryDto } from "#src/catalog/infrastructure/http/dtos/responses/get-service-category.dto.ts";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 const toGetServiceDto = (service: Service) => new GetServiceDto(service);
+const toGetPublicServiceDto = (service: Service) => new GetPublicServiceDto(service);
 const toGetServiceCategoryDto = ({ id, name }: ServiceCategory) =>
   new GetServiceCategoryDto({ id, name });
 
@@ -49,6 +56,23 @@ export const CatalogHandlersLive = HttpApiBuilder.group(Api, "catalog", (handler
           ),
           uncategorized: catalog.uncategorized.map(toGetServiceDto),
           archived: catalog.archived.map(toGetServiceDto),
+        });
+      }),
+
+      getPublicCatalog: Effect.fn("catalog.getPublicCatalog")(function* ({
+        params: { businessId },
+      }) {
+        const catalog = yield* run(getPublicCatalog(businessId));
+        return new GetPublicCatalogDto({
+          categories: catalog.sections.map(
+            ({ category, services }) =>
+              new GetPublicCatalogSectionDto({
+                id: category.id,
+                name: category.name,
+                services: services.map(toGetPublicServiceDto),
+              }),
+          ),
+          uncategorized: catalog.uncategorized.map(toGetPublicServiceDto),
         });
       }),
 
