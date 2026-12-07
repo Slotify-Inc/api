@@ -8,11 +8,13 @@ import {
   type UpdateBusiness,
 } from "#src/businesses/domain/business.entity.ts";
 import {
+  BusinessAlreadyExistsError,
   BusinessNameTakenError,
   BusinessNotFoundError,
 } from "#src/businesses/domain/business.errors.ts";
 import {
   BUSINESSES_NAME_UNIQUE_CONSTRAINT,
+  BUSINESSES_SINGLE_ACTIVE_CONSTRAINT,
   businessesTable,
   type BusinessRow,
 } from "#src/businesses/infrastructure/database/businesses.table.ts";
@@ -21,6 +23,18 @@ import { DateTime, Effect, Layer } from "effect";
 
 const active = (id: BusinessId) =>
   and(eq(businessesTable.id, id), isNull(businessesTable.archivedAt));
+
+const toDomainError = (error: {
+  readonly cause: unknown;
+}): Effect.Effect<never, BusinessAlreadyExistsError | BusinessNameTakenError> => {
+  if (isUniqueViolation(error, BUSINESSES_SINGLE_ACTIVE_CONSTRAINT))
+    return Effect.fail(
+      new BusinessAlreadyExistsError({ message: "This instance already has a business" }),
+    );
+  if (isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT))
+    return Effect.fail(new BusinessNameTakenError({ message: "Business name is already taken" }));
+  return Effect.die(error);
+};
 
 const nameTaken = (error: { readonly cause: unknown }) =>
   isUniqueViolation(error, BUSINESSES_NAME_UNIQUE_CONSTRAINT)
@@ -83,7 +97,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
           position: nextPosition,
         })
         .returning()
-        .pipe(Effect.catchTag("EffectDrizzleQueryError", nameTaken));
+        .pipe(Effect.catchTag("EffectDrizzleQueryError", toDomainError));
       const row = rows[0];
       if (row === undefined) return yield* Effect.die("INSERT ... RETURNING returned no rows");
       return toBusiness(row);
@@ -122,7 +136,7 @@ export const DrizzleBusinessRepositoryLive = Layer.effect(
         .set({ archivedAt: null, position: nextPosition })
         .where(and(eq(businessesTable.id, id), isNotNull(businessesTable.archivedAt)))
         .returning()
-        .pipe(Effect.catchTag("EffectDrizzleQueryError", nameTaken));
+        .pipe(Effect.catchTag("EffectDrizzleQueryError", toDomainError));
       const row = rows[0];
       if (row === undefined)
         return yield* new BusinessNotFoundError({ message: "Business not found" });

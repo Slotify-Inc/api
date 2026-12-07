@@ -17,3 +17,9 @@ export class BusinessHasUpcomingAppointmentsError extends Schema.TaggedError<Bus
   { message: Schema.String },
   { httpApiStatus: 409 },
 ) {}
+
+export class BusinessAlreadyExistsError extends Schema.TaggedError<BusinessAlreadyExistsError>()(
+  "BusinessAlreadyExistsError",
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}

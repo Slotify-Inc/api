@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const BUSINESSES_NAME_UNIQUE_CONSTRAINT = "businesses_name_unique_constraint";
+export const BUSINESSES_SINGLE_ACTIVE_CONSTRAINT = "businesses_single_active_constraint";
 
 export const businessesTable = pgTable(
   "businesses",
@@ -34,6 +35,9 @@ export const businessesTable = pgTable(
   (table) => [
     uniqueIndex(BUSINESSES_NAME_UNIQUE_CONSTRAINT)
       .on(table.name)
+      .where(sql`${table.archivedAt} is null`),
+    uniqueIndex(BUSINESSES_SINGLE_ACTIVE_CONSTRAINT)
+      .on(sql`(true)`)
       .where(sql`${table.archivedAt} is null`),
   ],
 );

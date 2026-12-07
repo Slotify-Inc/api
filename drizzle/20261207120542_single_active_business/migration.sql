@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "businesses_single_active_constraint" ON "businesses" ((true)) WHERE "archived_at" is null;

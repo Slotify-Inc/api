@@ -6,9 +6,11 @@ import {
 import { it as effectIt } from "@effect/vitest";
 import { BookingRepository } from "#src/bookings/application/ports/booking.repository.ts";
 import { BusinessRepository } from "#src/businesses/application/ports/business.repository.ts";
+import { createBusiness } from "#src/businesses/application/use-cases/create-business.use-case.ts";
 import { deleteBusiness } from "#src/businesses/application/use-cases/delete-business.use-case.ts";
 import { getAllBusinesses } from "#src/businesses/application/use-cases/get-all-businesses.use-case.ts";
 import { reorderBusinesses } from "#src/businesses/application/use-cases/reorder-businesses.use-case.ts";
+import { restoreBusiness } from "#src/businesses/application/use-cases/restore-business.use-case.ts";
 import { Business, BusinessId } from "#src/businesses/domain/business.entity.ts";
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -176,5 +178,65 @@ describe("deleteBusiness", () => {
           [fresh.id, "deleted"],
         ]);
       }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("single business per instance", () => {
+  const archivedId = BusinessId.make(crypto.randomUUID());
+  const InMemoryBusinessRepository = Layer.effect(
+    BusinessRepository,
+    Effect.sync(() => {
+      const active: Business[] = [];
+      const make = (id: BusinessId, name: string) =>
+        new Business({
+          ...DEFAULT_BUSINESS_SETTINGS,
+          id,
+          name,
+          description: "Salon",
+          createdAt: DateTime.nowUnsafe(),
+          updatedAt: DateTime.nowUnsafe(),
+        });
+      return BusinessRepository.of({
+        findAll: () => Effect.sync(() => [...active]),
+        findArchived: () => Effect.die("unused"),
+        findById: () => Effect.die("unused"),
+        create: ({ name }) =>
+          Effect.sync(() => {
+            const business = make(BusinessId.make(crypto.randomUUID()), name);
+            active.push(business);
+            return business;
+          }),
+        update: () => Effect.die("unused"),
+        archive: () => Effect.die("unused"),
+        restore: (id) =>
+          Effect.sync(() => {
+            const business = make(id, "Archived");
+            active.push(business);
+            return business;
+          }),
+        delete: () => Effect.die("unused"),
+        reorder: () => Effect.die("unused"),
+      });
+    }),
+  );
+
+  effectIt.effect("refuses to create or restore a second active business", () =>
+    Effect.gen(function* () {
+      const first = yield* createBusiness({
+        ...DEFAULT_BUSINESS_SETTINGS,
+        name: "Salon Jane",
+        description: "Coiffure",
+      });
+      const created = yield* Effect.flip(
+        createBusiness({ ...DEFAULT_BUSINESS_SETTINGS, name: "Autre", description: "Barbier" }),
+      );
+      const restored = yield* Effect.flip(restoreBusiness(archivedId));
+      expect(first.name).toBe("Salon Jane");
+      expect([created._tag, restored._tag]).toEqual([
+        "BusinessAlreadyExistsError",
+        "BusinessAlreadyExistsError",
+      ]);
+      expect((yield* getAllBusinesses()).map((business) => business.id)).toEqual([first.id]);
+    }).pipe(Effect.provide(InMemoryBusinessRepository)),
   );
 });

@@ -1,0 +1,56 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a8de13d9-e3ad-4e48-a09f-5f3355422fd3",
+  "prevIds": [
+    "b9c600f6-df9d-46fb-a251-d1fdf988b260"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "businesses",
+        "businesses_single_active_constraint"
+      ],
+      "writes": [
+        "s|idx|public.businesses_single_active_constraint",
+        "n|idx|public.businesses_single_active_constraint",
+        "e|idx|public.businesses_single_active_constraint",
+        "n|rel|public.businesses_single_active_constraint"
+      ],
+      "reads": [
+        "n|tbl|public.businesses",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "businesses",
+        "name": "businesses_single_active_constraint",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "(true)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"archived_at\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

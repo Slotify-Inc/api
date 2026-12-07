@@ -1,6 +1,7 @@
 import { AdminAuth } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { BusinessId } from "#src/businesses/domain/business.entity.ts";
 import {
+  BusinessAlreadyExistsError,
   BusinessHasUpcomingAppointmentsError,
   BusinessNameTakenError,
   BusinessNotFoundError,
@@ -40,10 +41,10 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
     HttpApiEndpoint.post("create", "/", {
       payload: CreateBusinessDto,
       success: GetBusinessDto,
-      error: BusinessNameTakenError,
+      error: [BusinessAlreadyExistsError, BusinessNameTakenError],
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Create a new business"),
+      .annotate(OpenApi.Summary, "Create the instance's business; refused while one is active"),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: BusinessId },
       payload: UpdateBusinessDto,
@@ -73,9 +74,9 @@ export class BusinessesApi extends HttpApiGroup.make("businesses")
     HttpApiEndpoint.post("restore", "/:id/restore", {
       params: { id: BusinessId },
       success: GetBusinessDto,
-      error: [BusinessNotFoundError, BusinessNameTakenError],
+      error: [BusinessAlreadyExistsError, BusinessNotFoundError, BusinessNameTakenError],
     })
       .middleware(AdminAuth)
-      .annotate(OpenApi.Summary, "Restore an archived business, placed last"),
+      .annotate(OpenApi.Summary, "Restore an archived business; refused while one is active"),
   )
   .prefix("/businesses") {}
