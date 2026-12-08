@@ -1,6 +1,7 @@
 import { PasswordHasher } from "#src/auth/application/ports/password.hasher.ts";
 import { RefreshTokenRepository } from "#src/auth/application/ports/refresh-token.repository.ts";
 import { TokenService } from "#src/auth/application/ports/token.service.ts";
+import { AuthService } from "#src/auth/application/services/auth.service.ts";
 import { endSession } from "#src/auth/application/use-cases/end-session.use-case.ts";
 import { refreshSession } from "#src/auth/application/use-cases/refresh-session.use-case.ts";
 import { authenticateToken } from "#src/auth/application/use-cases/authenticate-token.use-case.ts";
@@ -25,12 +26,12 @@ import {
   OptionalAuth,
 } from "#src/auth/infrastructure/http/authentication.middleware.ts";
 import { authenticateUser } from "#src/auth/application/use-cases/authenticate-user.use-case.ts";
-import { changeEmail } from "#src/auth/application/use-cases/change-email.use-case.ts";
-import { changePassword } from "#src/auth/application/use-cases/change-password.use-case.ts";
-import { createAdmin } from "#src/auth/application/use-cases/create-admin.use-case.ts";
-import { deleteAdmin } from "#src/auth/application/use-cases/delete-admin.use-case.ts";
-import { updateAdmin } from "#src/auth/application/use-cases/update-admin.use-case.ts";
-import { getAdmins } from "#src/auth/application/use-cases/get-admins.use-case.ts";
+import { changeEmail } from "#src/users/application/use-cases/change-email.use-case.ts";
+import { changePassword } from "#src/users/application/use-cases/change-password.use-case.ts";
+import { createAdmin } from "#src/users/application/use-cases/create-admin.use-case.ts";
+import { deleteAdmin } from "#src/users/application/use-cases/delete-admin.use-case.ts";
+import { updateAdmin } from "#src/users/application/use-cases/update-admin.use-case.ts";
+import { getAdmins } from "#src/users/application/use-cases/get-admins.use-case.ts";
 import { registerUser } from "#src/auth/application/use-cases/register-user.use-case.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
 import {
@@ -178,11 +179,15 @@ const InMemoryRefreshTokenRepository = Layer.effect(
   }),
 );
 
-const TestLayer = Layer.mergeAll(
-  InMemoryUserRepository,
-  FakePasswordHasher,
-  FakeTokenService,
-  InMemoryRefreshTokenRepository,
+const TestLayer = AuthService.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      InMemoryUserRepository,
+      FakePasswordHasher,
+      FakeTokenService,
+      InMemoryRefreshTokenRepository,
+    ),
+  ),
 );
 
 const password = Redacted.make("correct horse battery");

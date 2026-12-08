@@ -1,4 +1,4 @@
-import { LastAdminError } from "#src/auth/domain/auth.errors.ts";
+import { LastAdminError } from "#src/users/domain/user.errors.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
 import type { UserId } from "#src/users/domain/user.entity.ts";
 import { UserNotFoundError } from "#src/users/domain/user.errors.ts";

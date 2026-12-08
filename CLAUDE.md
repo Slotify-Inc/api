@@ -38,6 +38,7 @@ src/
     application/
       ports/                    # interfaces (Context.Service) que l'infra doit implémenter
       use-cases/                # un fichier par cas d'usage : <verbe>-<nom>.use-case.ts
+      services/                 # (optionnel) <nom>.service.ts : ce que le module expose aux autres modules
     infrastructure/             # adapters : tout ce qui touche au monde extérieur
       database/                 # <nom>.table.ts + drizzle-<nom>.repository.ts
       http/                     # <module>.api.ts (contrat), <module>.handlers.ts (branchement)
@@ -151,7 +152,7 @@ export const updateBusiness = Effect.fn("updateBusiness")(function* (
 
 **Service de module** = l'API publique d'un module pour les **autres** modules (ex. un `UserService` consommé par `businesses`). Les use cases restent les points d'entrée des routes du module lui-même.
 
-- Un use case est une simple fonction : ses dépendances sont dans son `R`, c'est l'appelant qui les fournit. Un service est injectable : un contrat (`Context.Service`, dans `application/<nom>.service.ts`) dont l'implémentation est un **`static readonly layer = Layer.effect(...)`** dans la classe (convention Effect), qui capture ses dépendances **à la construction** (`yield* UserRepository` dans le layer). Ses méthodes ont donc `R = never` : le consommateur ne voit jamais le repo.
+- Un use case est une simple fonction : ses dépendances sont dans son `R`, c'est l'appelant qui les fournit. Un service est injectable : un contrat (`Context.Service`, dans `application/services/<nom>.service.ts`) dont l'implémentation est un **`static readonly layer = Layer.effect(...)`** dans la classe (convention Effect), qui capture ses dépendances **à la construction** (`yield* UserRepository` dans le layer). Ses méthodes ont donc `R = never` : le consommateur ne voit jamais le repo.
 
   ```ts
   export class UserService extends Context.Service<UserService, {
@@ -280,7 +281,8 @@ export const BusinessesHandlersLive = HttpApiBuilder.group(Api, "businesses", (h
 ### Authentification
 
 - JWT Bearer HS256 (`jose`), access token de 15 min. `POST /auth/register`, `POST /auth/login` et `POST /auth/refresh` renvoient `{ user, token: { accessToken, tokenType, expiresIn } }` et posent le refresh token dans un cookie `slotify_refresh_token` (httpOnly, Secure, SameSite=Strict, `Path=/api/v1/auth`, 30 jours ; `refresh-token.cookie.ts`).
-- Refresh token : 32 octets aléatoires, seul son SHA-256 est stocké (`refresh_tokens`, port `RefreshTokenRepository`). Chaque `refresh` le révoque et en émet un nouveau dans la même famille (rotation) ; réutiliser un token déjà révoqué révoque toute la famille (vol présumé). `POST /auth/logout` révoque la famille et efface le cookie ; changer de mot de passe révoque toutes les sessions de l'utilisateur et en ouvre une nouvelle. Les tokens expirés sont purgés à chaque login.
+- Le groupe `auth` ne contient que register, login, refresh et logout. Le compte (`PATCH /users/me/email`, `PUT /users/me/password`) et la gestion des admins (`/users/admins`, `AdminAuth`) sont dans `users`, qui passe par `AuthService` (`auth/application/services/auth.service.ts` : `hashPassword`, `verifyPassword`, `resetSessions`) et jamais par les ports d'auth.
+- Refresh token : 32 octets aléatoires, seul son SHA-256 est stocké (`refresh_tokens`, port `RefreshTokenRepository`). Chaque `refresh` le révoque et en émet un nouveau dans la même famille (rotation) ; réutiliser un token déjà révoqué révoque toute la famille (vol présumé). `POST /auth/logout` révoque la famille et efface le cookie ; `PUT /users/me/password` révoque toutes les sessions de l'utilisateur et en ouvre une nouvelle. Les tokens expirés sont purgés à chaque login.
 - Middlewares (`auth/infrastructure/http/authentication.middleware.ts`) :
   - `Auth` : utilisateur connecté, fournit `CurrentUser` (401 sinon).
   - `AdminAuth` : connecté **et** `role === "admin"`, fournit `CurrentUser` (401 / 403). Vérifie le token lui-même : à utiliser seul, pas en plus d'`Auth`.
@@ -299,8 +301,8 @@ export const BusinessesLive = BusinessesHandlersLive.pipe(Layer.provide(Business
 
 - `<Module>PortsLive` regroupe les adapters du module ; c'est lui qu'un autre module réutilise (`auth.layer.ts` utilise `UsersPortsLive`).
 - Un service de module est exporté **avec ses dépendances déjà fournies** dans `<module>.layer.ts` (`UserServiceLive = UserService.layer.pipe(Layer.provide(UsersPortsLive))`), jamais dans la classe du service (elle est dans `application/` et ne doit pas connaître les adapters), fourni là où il est consommé (`BusinessesPortsLive = Layer.mergeAll(..., UserServiceLive)`) et ajouté à l'`Effect.context<...>()` du handler. Toujours réutiliser la **même constante** : Effect mémoïse les layers par référence.
-- `auth.layer.ts` exporte `AuthLive` (routes) et `AuthMiddlewareLive` (`Auth`, `AdminAuth`, `OptionalAuth`, partagés par tous les modules).
-- `app.layer.ts` : `HttpApiBuilder.layer(Api)` ← `Layer.provide([AuthLive, UsersLive, BusinessesLive])` ← `Layer.provide([AuthMiddlewareLive, layerProblemDetails])`, + `HttpApiScalar` sur `/api/docs`, puis serveur HTTP, `DatabaseLive`, `AppConfig.layer`.
+- `auth.layer.ts` exporte `AuthLive` (routes), `AuthMiddlewareLive` (`Auth`, `AdminAuth`, `OptionalAuth`, partagés par tous les modules) et `AuthServiceLive`. Exception à « fourni là où il est consommé » : `AuthServiceLive` dépend de `UsersPortsLive` et sert à `users`, donc `users.layer.ts` ne peut pas importer `auth.layer.ts` (cycle) ; il est fourni dans `app.layer.ts`, à côté d'`AuthMiddlewareLive`.
+- `app.layer.ts` : `HttpApiBuilder.layer(Api)` ← `Layer.provide([AuthLive, UsersLive, BusinessesLive])` ← `Layer.provide([AuthMiddlewareLive, AuthServiceLive, layerProblemDetails])`, + `HttpApiScalar` sur `/api/docs`, puis serveur HTTP, `DatabaseLive`, `AppConfig.layer`.
 - `A.pipe(Layer.provide(B))` fournit B **à** A. Un `R` non vide dans `AppLayer` = un layer oublié ; le typecheck le signale (dans `main.ts`).
 
 ### Documentation (Scalar)

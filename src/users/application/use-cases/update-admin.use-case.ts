@@ -1,4 +1,4 @@
-import { getAdmin } from "#src/auth/application/use-cases/get-admin.use-case.ts";
+import { getAdmin } from "#src/users/application/use-cases/get-admin.use-case.ts";
 import { UserRepository } from "#src/users/application/ports/user.repository.ts";
 import type { CreateUser, UserId } from "#src/users/domain/user.entity.ts";
 import { Effect } from "effect";
